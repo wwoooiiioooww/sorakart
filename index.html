@@ -1,0 +1,2936 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NITRO RUSH 3D - マルチプレイヤー・カーレース</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js (r128 安定版) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #0b132b;
+            color: #ffffff;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            touch-action: none;
+        }
+        input {
+            user-select: text;
+            -webkit-user-select: text;
+            touch-action: auto;
+        }
+        .font-racing {
+            font-family: 'Orbitron', 'M PLUS Rounded 1c', sans-serif;
+        }
+
+        /* Safe Area (ノッチ・ホームバー対策) */
+        .safe-pad {
+            padding-top: max(8px, env(safe-area-inset-top));
+            padding-bottom: max(8px, env(safe-area-inset-bottom));
+            padding-left: max(12px, env(safe-area-inset-left));
+            padding-right: max(12px, env(safe-area-inset-right));
+        }
+
+        /* ポップ＆ビビッドな背景グラデーション */
+        .vivid-bg {
+            background:
+                radial-gradient(circle at 15% 20%, rgba(0, 229, 255, 0.35), transparent 45%),
+                radial-gradient(circle at 85% 25%, rgba(255, 46, 196, 0.35), transparent 45%),
+                radial-gradient(circle at 50% 90%, rgba(255, 214, 0, 0.28), transparent 50%),
+                linear-gradient(135deg, #0b132b 0%, #1c1544 50%, #0f2544 100%);
+        }
+
+        /* スマホ縦向き防止オーバーレイ */
+        #portraitOverlay {
+            display: none;
+        }
+        @media (orientation: portrait) and (max-width: 900px) {
+            #portraitOverlay {
+                display: flex;
+            }
+        }
+        @keyframes rotatePhone {
+            0%, 20% { transform: rotate(0deg); }
+            55%, 80% { transform: rotate(-90deg); }
+            100% { transform: rotate(0deg); }
+        }
+        .phone-rotate-anim {
+            animation: rotatePhone 2.4s ease-in-out infinite;
+        }
+
+        /* モーダル内スクロール許可 */
+        .allow-scroll {
+            touch-action: pan-y;
+            -webkit-overflow-scrolling: touch;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 3D キャンバス＆紙吹雪キャンバス */
+        #gameCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+        #confettiCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 28;
+        }
+
+        /* コックピット左右ピラー */
+        .pillar-left {
+            background: linear-gradient(95deg, rgba(10, 14, 28, 0.92) 0%, rgba(18, 25, 48, 0.65) 55%, transparent 100%);
+        }
+        .pillar-right {
+            background: linear-gradient(265deg, rgba(10, 14, 28, 0.92) 0%, rgba(18, 25, 48, 0.65) 55%, transparent 100%);
+        }
+
+        /* ブースト時のスピードライン演出 */
+        .speed-lines {
+            background: repeating-conic-gradient(
+                from 0deg,
+                rgba(255, 255, 255, 0) 0deg 8deg,
+                rgba(56, 232, 255, 0.22) 8deg 9.5deg,
+                rgba(255, 255, 255, 0) 9.5deg 16deg,
+                rgba(255, 230, 0, 0.18) 16deg 17deg
+            );
+            mask-image: radial-gradient(circle, transparent 36%, black 82%);
+            -webkit-mask-image: radial-gradient(circle, transparent 36%, black 82%);
+            transition: opacity 0.2s ease;
+        }
+
+        /* マルチタッチ操作ボタン */
+        .ctrl-btn {
+            background: linear-gradient(180deg, rgba(20, 32, 62, 0.85) 0%, rgba(10, 18, 38, 0.92) 100%);
+            border: 2.5px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.2);
+            transition: transform 0.08s ease, border-color 0.1s ease, background 0.1s ease;
+        }
+        .ctrl-btn.pressed {
+            transform: scale(0.92);
+            border-color: #22d3ee;
+            background: linear-gradient(180deg, rgba(34, 211, 238, 0.45) 0%, rgba(14, 116, 144, 0.8) 100%);
+            box-shadow: 0 0 22px rgba(34, 211, 238, 0.65);
+        }
+
+        .boost-btn {
+            background: linear-gradient(145deg, #ff7b00 0%, #ff006e 100%);
+            border: 2.5px solid #fde047;
+            box-shadow: 0 0 22px rgba(255, 110, 0, 0.65), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+            transition: transform 0.08s ease, opacity 0.2s ease;
+        }
+        .boost-btn.not-ready {
+            background: linear-gradient(145deg, rgba(51, 65, 85, 0.8) 0%, rgba(30, 41, 59, 0.88) 100%);
+            border-color: rgba(148, 163, 184, 0.4);
+            box-shadow: none;
+            opacity: 0.65;
+        }
+        .boost-btn.pressed {
+            transform: scale(0.9);
+        }
+
+        /* リアルタイム速度切替ボタン */
+        .gear-btn {
+            transition: all 0.12s ease;
+        }
+        .gear-btn.active-low {
+            background: linear-gradient(135deg, #10b981, #34d399);
+            color: #052e16;
+            box-shadow: 0 0 12px rgba(52, 211, 153, 0.7);
+        }
+        .gear-btn.active-mid {
+            background: linear-gradient(135deg, #f59e0b, #fde047);
+            color: #451a03;
+            box-shadow: 0 0 12px rgba(253, 224, 71, 0.7);
+        }
+        .gear-btn.active-high {
+            background: linear-gradient(135deg, #f43f5e, #fb7185);
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(244, 63, 94, 0.75);
+        }
+
+        /* カウントダウン ポップアニメーション */
+        @keyframes countdownPop {
+            0% { transform: scale(1.55); opacity: 0.2; }
+            45% { transform: scale(0.95); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .countdown-pop {
+            animation: countdownPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 横向きスマホ（高さの低い画面）でのコンパクト化（押しやすさ維持） */
+        @media (max-height: 450px) {
+            .compact-wheel-box {
+                width: 108px !important;
+                height: 54px !important;
+            }
+            .compact-wheel-svg {
+                width: 108px !important;
+                height: 108px !important;
+            }
+            .compact-steer {
+                width: 88px !important;
+                height: 88px !important;
+            }
+            .compact-boost {
+                height: 46px !important;
+            }
+            .compact-brake {
+                width: 80px !important;
+                height: 84px !important;
+            }
+            .compact-accel {
+                width: 92px !important;
+                height: 90px !important;
+            }
+            .compact-minimap {
+                width: 68px !important;
+                height: 68px !important;
+            }
+        }
+    </style>
+</head>
+<body class="vivid-bg">
+
+    <!-- ==================== 0. 縦向き防止オーバーレイ（モバイル縦持ち時のみ） ==================== -->
+    <div id="portraitOverlay" class="fixed inset-0 z-[100] vivid-bg flex-col items-center justify-center p-6 text-center safe-pad">
+        <div class="bg-slate-900/90 backdrop-blur-xl border-2 border-cyan-400/75 rounded-3xl p-6 max-w-xs w-full shadow-2xl space-y-4">
+            <div class="flex justify-center">
+                <div class="phone-rotate-anim w-20 h-20 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-fuchsia-500/25 border-2 border-cyan-300 flex items-center justify-center shadow-[0_0_24px_rgba(34,211,238,0.45)]">
+                    <svg viewBox="0 0 64 64" class="w-12 h-12" fill="none">
+                        <rect x="18" y="6" width="28" height="52" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="3.5"/>
+                        <rect x="22" y="13" width="20" height="34" rx="2" fill="#22d3ee" opacity="0.3"/>
+                        <circle cx="32" cy="52" r="2.2" fill="#fde047"/>
+                        <path d="M27 30 L32 25 L37 30" stroke="#fde047" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="space-y-1.5">
+                <h2 class="font-black text-xl text-yellow-300">スマホを横向きにして遊んでね！</h2>
+                <p class="text-xs text-slate-200 font-bold leading-relaxed">
+                    NITRO RUSH 3D は横画面（ランドスケープ）専用です。<br>
+                    スマホを横に傾けるとすぐにレースが始まります🏎️💨
+                </p>
+            </div>
+            <button id="btnPortraitFullscreen" type="button" class="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition">
+                ⛶ フルスクリーンで横向きにする
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== トースト通知 ==================== -->
+    <div id="toastContainer" class="fixed top-3 left-1/2 -translate-x-1/2 z-[90] flex flex-col items-center gap-2 pointer-events-none w-[90%] max-w-sm"></div>
+
+    <!-- ==================== ルール説明モーダル ==================== -->
+    <div id="rulesModal" class="hidden fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 safe-pad">
+        <div class="w-full max-w-2xl max-h-[92dvh] bg-slate-900 border-2 border-cyan-400/70 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+            <div class="px-4 py-2.5 bg-gradient-to-r from-cyan-500/25 via-fuchsia-500/20 to-amber-400/25 border-b border-slate-700 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">📖</span>
+                    <h2 class="font-black text-base sm:text-lg text-white">NITRO RUSH 3D ルール説明</h2>
+                </div>
+                <button id="btnCloseRulesTop" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black flex items-center justify-center active:scale-95">✕</button>
+            </div>
+
+            <div class="p-3 sm:p-4 overflow-y-auto allow-scroll no-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs leading-relaxed">
+                <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+                    <div class="font-black text-cyan-300 text-xs sm:text-sm mb-1.5">🎮 操作方法（運転席視点）</div>
+                    <div class="space-y-1.5 text-slate-200">
+                        <div><span class="px-1.5 py-0.5 rounded bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-black mr-1">左手</span><strong class="text-white">◀ / ▶</strong> でハンドル操作！カーブも自分でハンドルを切って曲がります（スライド切替OK）。</div>
+                        <div><span class="px-1.5 py-0.5 rounded bg-orange-500/30 border border-orange-400/50 text-orange-200 font-black mr-1">右手</span><strong class="text-emerald-300">ACCEL</strong> で加速、<strong class="text-rose-300">BRAKE</strong> で減速＆バック、<strong class="text-orange-300">BOOST</strong> で急加速！完全手動操作です。</div>
+                        <div><span class="px-1.5 py-0.5 rounded bg-fuchsia-500/30 border border-fuchsia-400/50 text-fuchsia-200 font-black mr-1">P C</span><strong class="text-white">←/→ (A/D)</strong> ハンドル、<strong class="text-white">↑/↓ (W/S)</strong> 加減速、<strong class="text-orange-300">Space</strong> ブースト、<strong class="text-yellow-300">1/2/3</strong> 速度切替。</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+                    <div class="font-black text-yellow-300 text-xs sm:text-sm mb-1.5">🚀 2つのスピード調節</div>
+                    <ul class="space-y-1.5 text-slate-200">
+                        <li>🏁 <strong class="text-white">ロビー設定：</strong>『🐢ゆっくり』『🚗ふつう』『⚡はやい』『🚀マックス』の4段階から選択（ホストの設定が全員に同期）。</li>
+                        <li>🎚️ <strong class="text-white">レース中切替：</strong>右下の <strong class="text-emerald-300">LOW</strong>・<strong class="text-yellow-300">MID</strong>・<strong class="text-rose-300">HIGH</strong> で走りながらいつでも自分の最高速度を調節できます。</li>
+                    </ul>
+                </div>
+
+                <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+                    <div class="font-black text-amber-300 text-xs sm:text-sm mb-1.5">⚡ ガードレール＆ギミック</div>
+                    <ul class="space-y-1 text-slate-200">
+                        <li>🧱 <strong class="text-white">ガードレール：</strong>コース外へ絶対にはみ出ません。ぶつかると軽く跳ねて壁沿いにスムーズに滑ります。</li>
+                        <li>🌈 <strong class="text-cyan-300">虹色ダッシュパネル：</strong>踏むと超加速＆ニトロ回復！</li>
+                        <li>🛢️ <strong class="text-rose-300">オイル：</strong>踏むと少しスリップして減速！</li>
+                        <li>🔥 <strong class="text-orange-300">ニトロ：</strong>走行やカーブで自動チャージ。50%以上で発動可能！</li>
+                    </ul>
+                </div>
+
+                <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+                    <div class="font-black text-emerald-300 text-xs sm:text-sm mb-1.5">📱 友達とスマホ複数台で対戦する方法</div>
+                    <ol class="list-decimal list-inside space-y-1 text-slate-200">
+                        <li>全員スマホを<strong class="text-yellow-300">横向き</strong>にして開く（<strong class="text-cyan-300">⛶ 全画面</strong>がおすすめ）。</li>
+                        <li>代表の1人が <strong class="text-white">「ルームをつくる」</strong> を押して4桁コードを発行。</li>
+                        <li>友達は <strong class="text-white">「ルームに入る」</strong> から同じ4桁コードを入力（最大6人）。</li>
+                        <li>コース・スピード・周回数を決めて <strong class="text-emerald-300">スタート！</strong></li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="px-4 py-2.5 bg-slate-950/75 border-t border-slate-800 shrink-0">
+                <button id="btnCloseRulesBottom" type="button" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition">
+                    わかった！とじる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ルーム参加モーダル ==================== -->
+    <div id="joinModal" class="hidden fixed inset-0 z-[75] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 safe-pad">
+        <div class="w-full max-w-sm bg-slate-900 border-2 border-fuchsia-400/70 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div class="text-center">
+                <div class="text-3xl mb-1">🔑</div>
+                <h2 class="font-black text-lg text-white">ルームコードを入力</h2>
+                <p class="text-xs text-slate-300 font-bold mt-0.5">友達が作った4桁の数字を入れてね</p>
+            </div>
+            <input id="inputJoinCode" type="tel" inputmode="numeric" maxlength="4" placeholder="1234"
+                class="w-full text-center font-racing text-3xl tracking-[0.4em] py-3 rounded-2xl bg-slate-950 border-2 border-fuchsia-400/60 focus:border-cyan-400 focus:outline-none text-yellow-300 font-black">
+            <div class="grid grid-cols-2 gap-2.5">
+                <button id="btnCancelJoin" type="button" class="py-3 rounded-2xl bg-slate-800 border border-slate-600 text-slate-200 font-black text-sm active:scale-95">キャンセル</button>
+                <button id="btnConfirmJoin" type="button" class="py-3 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-rose-500 text-white font-black text-sm shadow-lg active:scale-95">参加する！</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 1. タイトル画面（横向きスマホ最適化：左右2カラム） ==================== -->
+    <section id="screenTitle" class="fixed inset-0 z-30 flex items-center justify-center safe-pad overflow-hidden">
+        <div class="w-full max-w-4xl h-full max-h-[460px] grid grid-cols-2 gap-3 sm:gap-5 items-center">
+            <!-- 左カラム：タイトル＋名前＋マシンカラー -->
+            <div class="bg-slate-900/85 backdrop-blur-xl border-2 border-white/15 rounded-3xl p-3.5 sm:p-5 shadow-2xl flex flex-col justify-between gap-2.5 sm:gap-3.5">
+                <div class="space-y-0.5">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/25 text-[10px] font-black text-cyan-300">
+                        <span>🏎️ 3D 運転席視点</span>
+                        <span>•</span>
+                        <span>最大6人対戦</span>
+                    </div>
+                    <h1 class="font-racing text-2xl sm:text-4xl font-black italic tracking-tight bg-gradient-to-r from-yellow-300 via-pink-400 to-cyan-300 bg-clip-text text-transparent leading-tight">
+                        NITRO RUSH 3D
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-slate-200 font-bold">鮮やかな3Dコースを駆け抜けろ！個人戦カーレース</p>
+                </div>
+
+                <div>
+                    <label for="inputPlayerName" class="block text-[11px] font-black text-cyan-300 mb-1">ドライバー名</label>
+                    <input id="inputPlayerName" type="text" maxlength="10" placeholder="なまえ（例：たろう）"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border-2 border-slate-700 focus:border-cyan-400 focus:outline-none text-white font-bold text-sm">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[11px] font-black text-cyan-300">マシン＆ハンドル色</span>
+                        <span id="selectedColorName" class="text-[11px] font-black text-yellow-300">ビビッドレッド</span>
+                    </div>
+                    <div id="colorPicker" class="grid grid-cols-6 gap-1.5 sm:gap-2"></div>
+                </div>
+            </div>
+
+            <!-- 右カラム：対戦・練習・ルール・全画面 -->
+            <div class="bg-slate-900/85 backdrop-blur-xl border-2 border-white/15 rounded-3xl p-3.5 sm:p-5 shadow-2xl flex flex-col justify-between gap-2.5 sm:gap-3">
+                <div class="grid grid-cols-2 gap-2 sm:gap-2.5">
+                    <button id="btnCreateRoom" type="button" class="py-3 sm:py-4 px-2 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 text-slate-950 font-black text-xs sm:text-base shadow-[0_6px_18px_rgba(0,180,255,0.45)] active:scale-95 transition flex flex-col items-center justify-center leading-tight">
+                        <span class="text-lg sm:text-2xl mb-0.5">🏁</span>
+                        <span>ルームをつくる</span>
+                    </button>
+                    <button id="btnJoinRoom" type="button" class="py-3 sm:py-4 px-2 rounded-2xl bg-gradient-to-br from-fuchsia-500 to-rose-500 text-white font-black text-xs sm:text-base shadow-[0_6px_18px_rgba(255,46,196,0.45)] active:scale-95 transition flex flex-col items-center justify-center leading-tight">
+                        <span class="text-lg sm:text-2xl mb-0.5">🔑</span>
+                        <span>ルームに入る</span>
+                    </button>
+                </div>
+
+                <button id="btnSoloPractice" type="button" class="w-full py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-lime-400 text-slate-950 font-black text-sm sm:text-base shadow-[0_6px_18px_rgba(255,214,0,0.4)] active:scale-95 transition flex items-center justify-center gap-2">
+                    <span class="text-base sm:text-lg">🤖</span>
+                    <span>1人で練習（CPU戦）</span>
+                </button>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btnTitleRules" type="button" class="py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-cyan-400/50 text-cyan-200 font-black text-xs sm:text-sm active:scale-95 transition flex items-center justify-center gap-1">
+                        <span>📖</span>
+                        <span>ルール説明</span>
+                    </button>
+                    <button id="btnTitleFullscreen" type="button" class="btn-fs-toggle py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-500 text-white font-black text-xs sm:text-sm active:scale-95 transition flex items-center justify-center gap-1">
+                        <span>⛶</span>
+                        <span>全画面</span>
+                    </button>
+                </div>
+
+                <div id="connectionStatus" class="text-center text-[10px] sm:text-xs font-bold text-slate-300 bg-slate-950/65 rounded-xl py-1.5 px-2">
+                    オンライン接続を準備中...
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 2. ロビー画面（横向きスマホ最適化：左右2カラム） ==================== -->
+    <section id="screenLobby" class="hidden fixed inset-0 z-30 flex flex-col safe-pad overflow-hidden">
+        <div class="w-full max-w-5xl mx-auto h-full flex flex-col gap-2 sm:gap-3">
+            <!-- 上部バー -->
+            <div class="flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2">
+                    <button id="btnLeaveLobby" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800/90 border border-slate-600 text-xs font-black text-slate-200 active:scale-95">
+                        ← もどる
+                    </button>
+                    <div class="flex items-center gap-2 bg-slate-900/90 border border-cyan-400/60 rounded-xl px-3 py-1">
+                        <span class="text-[10px] font-black text-cyan-300">CODE</span>
+                        <span id="lobbyRoomCode" class="font-racing text-lg sm:text-xl font-black tracking-widest text-yellow-300 leading-none">----</span>
+                        <button id="btnCopyRoomCode" type="button" class="px-2 py-0.5 rounded-lg bg-cyan-500/25 border border-cyan-400 text-cyan-200 font-black text-[10px] active:scale-95">
+                            📋コピー
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span id="hostOnlyBadge" class="hidden sm:inline-block text-[10px] px-2.5 py-1 rounded-full bg-slate-800 border border-slate-600 text-slate-300 font-bold">ホスト設定中</span>
+                    <button id="btnLobbyRules" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-cyan-400/50 text-xs font-black text-cyan-200 active:scale-95">
+                        📖 ルール
+                    </button>
+                    <button id="btnLobbyFullscreen" type="button" class="btn-fs-toggle w-8 h-8 rounded-xl bg-slate-800/90 border border-slate-500 text-sm font-black text-white flex items-center justify-center active:scale-95" title="フルスクリーン">
+                        ⛶
+                    </button>
+                </div>
+            </div>
+
+            <!-- 左右2カラム -->
+            <div class="flex-1 min-h-0 grid grid-cols-2 gap-2.5 sm:gap-4">
+                <!-- 左：コース・スピード・周回数 -->
+                <div class="bg-slate-900/90 backdrop-blur-xl border border-white/15 rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 shadow-xl flex flex-col justify-between gap-2 overflow-y-auto allow-scroll no-scrollbar">
+                    <div>
+                        <div class="text-[11px] font-black text-cyan-300 mb-1">コース選択（3種類）</div>
+                        <div id="trackSelector" class="grid grid-cols-3 gap-1.5"></div>
+                    </div>
+
+                    <div class="pt-1.5 border-t border-slate-700/70">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[11px] font-black text-cyan-300">スピードクラス</span>
+                            <span id="lobbySpeedLabel" class="text-[11px] font-black text-yellow-300">🚗 ふつう</span>
+                        </div>
+                        <div id="speedClassSelector" class="grid grid-cols-4 gap-1"></div>
+                    </div>
+
+                    <div class="pt-1.5 border-t border-slate-700/70">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[11px] font-black text-cyan-300">CPUの強さ</span>
+                            <span id="lobbyCpuLevelLabel" class="text-[11px] font-black text-amber-300">🏎️ ふつう</span>
+                        </div>
+                        <div id="cpuLevelSelector" class="grid grid-cols-4 gap-1"></div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1.5 border-t border-slate-700/70">
+                        <span class="text-[11px] font-black text-cyan-300">周回数（1〜5周）</span>
+                        <div class="flex items-center gap-2">
+                            <button id="btnLapMinus" type="button" class="w-8 h-8 rounded-xl bg-slate-800 border border-slate-600 font-black text-base flex items-center justify-center disabled:opacity-40 active:scale-95">-</button>
+                            <span id="lobbyLapCount" class="font-racing text-base sm:text-lg font-black w-12 text-center text-yellow-300">3周</span>
+                            <button id="btnLapPlus" type="button" class="w-8 h-8 rounded-xl bg-slate-800 border border-slate-600 font-black text-base flex items-center justify-center disabled:opacity-40 active:scale-95">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右：参加レーサー＆開始ボタン -->
+                <div class="bg-slate-900/90 backdrop-blur-xl border border-white/15 rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 shadow-xl flex flex-col justify-between gap-2 min-h-0">
+                    <div class="flex items-center justify-between shrink-0">
+                        <span class="text-[11px] font-black text-cyan-300">参加レーサー (<span id="lobbyPlayerCount">1</span>/6)</span>
+                        <div id="hostCpuControls" class="flex items-center gap-1">
+                            <button id="btnRemoveCpu" type="button" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-600 text-[11px] font-black text-slate-200 active:scale-95">- CPU</button>
+                            <button id="btnAddCpu" type="button" class="px-2 py-1 rounded-lg bg-amber-500/25 border border-amber-400 text-[11px] font-black text-amber-200 active:scale-95">+ CPU</button>
+                        </div>
+                    </div>
+
+                    <div id="lobbyPlayerList" class="grid grid-cols-2 gap-1.5 flex-1 content-start overflow-y-auto allow-scroll no-scrollbar"></div>
+
+                    <div class="shrink-0 pt-1">
+                        <button id="btnStartRace" type="button" class="w-full py-2.5 sm:py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 text-slate-950 font-black text-sm sm:text-base shadow-[0_6px_20px_rgba(0,212,255,0.45)] active:scale-95 transition disabled:opacity-50">
+                            🏁 レーススタート！
+                        </button>
+                        <div id="waitingHostText" class="hidden text-center text-xs font-black text-amber-300 animate-pulse py-2">
+                            ホストが開始するのを待っています...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 3. レース画面（3D運転席視点） ==================== -->
+    <section id="screenRace" class="hidden fixed inset-0 z-20 overflow-hidden">
+        <!-- Three.js 3D キャンバス -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- ゴール時カラフル紙吹雪 -->
+        <canvas id="confettiCanvas"></canvas>
+
+        <!-- ブースト時スピードライン -->
+        <div id="speedLinesOverlay" class="speed-lines fixed inset-0 pointer-events-none z-10 opacity-0"></div>
+
+        <!-- コックピット左右ピラー -->
+        <div class="fixed inset-y-0 left-0 w-6 sm:w-10 pillar-left pointer-events-none z-10 opacity-85"></div>
+        <div class="fixed inset-y-0 right-0 w-6 sm:w-10 pillar-right pointer-events-none z-10 opacity-85"></div>
+
+        <!-- 上部HUD -->
+        <div class="fixed top-0 left-0 right-0 safe-pad flex items-start justify-between pointer-events-none z-20">
+            <!-- 左上：順位・ラップ・タイム -->
+            <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                <div class="bg-slate-950/80 backdrop-blur-md border border-white/25 rounded-2xl px-2.5 sm:px-3 py-1 flex items-baseline gap-0.5 shadow-lg">
+                    <span id="hudRank" class="font-racing text-xl sm:text-3xl font-black text-yellow-300 leading-none">1</span>
+                    <span id="hudTotalRacers" class="text-[10px] sm:text-xs font-black text-slate-300">/6位</span>
+                </div>
+                <div class="bg-slate-950/80 backdrop-blur-md border border-white/25 rounded-2xl px-2.5 py-1 shadow-lg">
+                    <div class="text-[9px] font-black text-cyan-300 leading-none">LAP</div>
+                    <div id="hudLap" class="font-racing text-xs sm:text-base font-black text-white leading-tight">1/3</div>
+                </div>
+                <div class="bg-slate-950/80 backdrop-blur-md border border-white/25 rounded-2xl px-2.5 py-1 shadow-lg">
+                    <div class="text-[9px] font-black text-fuchsia-300 leading-none">TIME</div>
+                    <div id="hudTime" class="font-racing text-xs sm:text-sm font-black text-white leading-tight">00:00.0</div>
+                </div>
+            </div>
+
+            <!-- 右上：操作トグル・ルール・全画面・ミニマップ -->
+            <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+                <div class="flex items-center gap-1.5">
+                    <button id="btnToggleMute" type="button" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-950/80 border border-white/25 text-sm sm:text-base flex items-center justify-center shadow-md active:scale-95">
+                        🔊
+                    </button>
+                    <button id="btnRaceRules" type="button" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-400 border border-cyan-200 text-slate-950 font-black text-sm sm:text-base flex items-center justify-center shadow-md active:scale-95" title="ルール説明">
+                        ？
+                    </button>
+                    <button id="btnRaceFullscreen" type="button" class="btn-fs-toggle w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-950/80 border border-white/25 text-sm sm:text-base text-white flex items-center justify-center shadow-md active:scale-95" title="フルスクリーン">
+                        ⛶
+                    </button>
+                    <button id="btnQuitRace" type="button" class="px-3 h-9 sm:h-10 rounded-xl bg-rose-600/85 border border-rose-300 text-white font-black text-xs sm:text-sm flex items-center justify-center shadow-md active:scale-95">
+                        終了
+                    </button>
+                </div>
+                <!-- ミニマップ -->
+                <div class="bg-slate-950/75 backdrop-blur-sm border border-white/25 rounded-2xl p-1 shadow-xl">
+                    <canvas id="minimapCanvas" width="112" height="112" class="compact-minimap w-20 h-20 sm:w-24 sm:h-24 block"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中央アナウンス（カウントダウン・イベント表示） -->
+        <div id="centerBanner" class="hidden fixed inset-0 flex flex-col items-center justify-center pointer-events-none z-30">
+            <div id="countdownLights" class="hidden flex items-center gap-3 sm:gap-4 mb-2 px-5 py-2.5 rounded-full bg-slate-950/85 border-2 border-white/30 shadow-2xl">
+                <span class="cd-light w-5 h-5 sm:w-7 sm:h-7 rounded-full bg-slate-700 border-2 border-slate-500 transition-all duration-150"></span>
+                <span class="cd-light w-5 h-5 sm:w-7 sm:h-7 rounded-full bg-slate-700 border-2 border-slate-500 transition-all duration-150"></span>
+                <span class="cd-light w-5 h-5 sm:w-7 sm:h-7 rounded-full bg-slate-700 border-2 border-slate-500 transition-all duration-150"></span>
+            </div>
+            <div id="centerBannerText" class="font-racing text-6xl sm:text-8xl font-black italic text-yellow-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.9)] tracking-wider">
+                3
+            </div>
+        </div>
+
+        <!-- 画面下部中央：コックピット計器＋連動ステアリングホイール -->
+        <div class="fixed bottom-0 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none z-[15]">
+            <div class="bg-slate-950/85 backdrop-blur-md border border-white/25 rounded-2xl px-3 py-1 mb-0.5 flex items-center gap-2.5 shadow-xl">
+                <div class="text-center min-w-[52px]">
+                    <div id="hudSpeed" class="font-racing text-lg sm:text-2xl font-black text-cyan-300 leading-none">0</div>
+                    <div class="text-[8px] sm:text-[9px] font-racing font-bold text-slate-400">KM/H</div>
+                </div>
+                <div class="w-20 sm:w-28">
+                    <div class="flex items-center justify-between text-[8px] sm:text-[9px] font-racing font-black mb-0.5">
+                        <span class="text-orange-300">NITRO</span>
+                        <span id="hudNitroPct" class="text-yellow-300">0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+                        <div id="hudNitroBar" class="h-full w-0 bg-gradient-to-r from-cyan-400 via-yellow-300 to-rose-500 transition-all duration-75"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 連動ステアリングホイール（SVG） -->
+            <div class="compact-wheel-box w-32 h-16 sm:w-44 sm:h-24 overflow-hidden flex items-start justify-center">
+                <svg id="steeringWheelSvg" viewBox="0 0 200 200" class="compact-wheel-svg w-32 h-32 sm:w-44 sm:h-44 drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)]">
+                    <!-- 外側リム -->
+                    <circle cx="100" cy="100" r="82" fill="none" stroke="#1e293b" stroke-width="20"/>
+                    <circle cx="100" cy="100" r="82" fill="none" stroke="#334155" stroke-width="14"/>
+                    <!-- センターマーカー（選択したマシンカラーに連動） -->
+                    <path id="wheelAccentTop" d="M 88 18 A 82 82 0 0 1 112 18" fill="none" stroke="#ff2a5f" stroke-width="16" stroke-linecap="butt"/>
+                    <!-- スポーク -->
+                    <path d="M 24 100 L 176 100" stroke="#475569" stroke-width="16" stroke-linecap="round"/>
+                    <path d="M 100 100 L 100 176" stroke="#475569" stroke-width="18" stroke-linecap="round"/>
+                    <!-- センターハブ -->
+                    <circle cx="100" cy="100" r="28" fill="#0f172a" stroke="#64748b" stroke-width="4"/>
+                    <circle id="wheelAccentCenter" cx="100" cy="100" r="14" fill="#ff2a5f"/>
+                    <circle cx="100" cy="100" r="6" fill="#ffffff" opacity="0.85"/>
+                </svg>
+            </div>
+        </div>
+
+        <!-- 下部マルチタッチ操作パネル -->
+        <div class="fixed bottom-0 left-0 right-0 safe-pad flex items-end justify-between pointer-events-none z-[25]">
+            <!-- 左下：左右ハンドル（スライド切替対応・大型ボタン） -->
+            <div id="steerPad" class="flex gap-2.5 sm:gap-4 pointer-events-auto">
+                <button id="btnSteerLeft" type="button" class="ctrl-btn compact-steer w-[98px] h-[98px] sm:w-[116px] sm:h-[116px] rounded-3xl flex flex-col items-center justify-center text-white">
+                    <span class="text-4xl sm:text-5xl font-black leading-none">◀</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-200 mt-1">左</span>
+                </button>
+                <button id="btnSteerRight" type="button" class="ctrl-btn compact-steer w-[98px] h-[98px] sm:w-[116px] sm:h-[116px] rounded-3xl flex flex-col items-center justify-center text-white">
+                    <span class="text-4xl sm:text-5xl font-black leading-none">▶</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-200 mt-1">右</span>
+                </button>
+            </div>
+
+            <!-- 右下：スピード切替バー（LOW/MID/HIGH）＋ BOOST ＆ BRAKE ＆ ACCEL -->
+            <div class="flex flex-col items-end gap-1.5 sm:gap-2 pointer-events-auto">
+                <div class="bg-slate-950/85 backdrop-blur-md border border-white/25 rounded-2xl p-1 flex items-center gap-1 shadow-xl">
+                    <span class="text-[10px] font-racing font-bold text-slate-300 px-1.5 hidden sm:inline">SPEED</span>
+                    <button id="btnGearLow" type="button" class="gear-btn px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-racing font-black text-slate-300">LOW</button>
+                    <button id="btnGearMid" type="button" class="gear-btn px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-racing font-black text-slate-300">MID</button>
+                    <button id="btnGearHigh" type="button" class="gear-btn px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-racing font-black text-slate-300">HIGH</button>
+                </div>
+
+                <button id="btnBoost" type="button" class="boost-btn not-ready compact-boost w-full h-[52px] sm:h-[58px] rounded-2xl flex items-center justify-center gap-2 text-white font-black px-4">
+                    <span class="text-xl sm:text-2xl leading-none">🔥</span>
+                    <span class="font-racing text-sm sm:text-base tracking-wider">NITRO BOOST</span>
+                </button>
+
+                <div class="flex items-end gap-2 sm:gap-3">
+                    <button id="btnBrake" type="button" class="ctrl-btn compact-brake w-[88px] h-[94px] sm:w-[104px] sm:h-[112px] rounded-3xl flex flex-col items-center justify-center text-white">
+                        <span class="text-3xl sm:text-4xl leading-none">🛑</span>
+                        <span class="font-racing text-xs sm:text-sm font-black mt-1 text-rose-300">BRAKE</span>
+                    </button>
+                    <button id="btnAccel" type="button" class="ctrl-btn compact-accel w-[100px] h-[100px] sm:w-[116px] sm:h-[118px] rounded-3xl flex flex-col items-center justify-center text-white border-emerald-400/70">
+                        <span id="accelIcon" class="text-3xl sm:text-4xl leading-none">🚀</span>
+                        <span id="accelLabel" class="font-racing text-xs sm:text-sm font-black mt-1 text-emerald-300">ACCEL</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 4. リザルト画面（横向きスマホ最適化：左右2カラム） ==================== -->
+    <section id="screenResult" class="hidden fixed inset-0 z-[35] bg-slate-950/75 backdrop-blur-md flex items-center justify-center safe-pad overflow-hidden">
+        <div class="w-full max-w-3xl max-h-[92dvh] bg-slate-900/95 border-2 border-yellow-400/70 rounded-3xl p-4 sm:p-5 shadow-2xl grid grid-cols-1 sm:grid-cols-5 gap-3 sm:gap-4 items-center">
+            <div class="sm:col-span-2 flex flex-col items-center justify-between text-center space-y-3">
+                <div>
+                    <div class="text-3xl sm:text-4xl mb-0.5">🏆</div>
+                    <h2 class="font-racing text-xl sm:text-2xl font-black bg-gradient-to-r from-yellow-300 via-pink-400 to-cyan-300 bg-clip-text text-transparent">
+                        RACE RESULT
+                    </h2>
+                    <p id="resultTrackInfo" class="text-[11px] font-bold text-slate-300 mt-1">サンシャイン / 🚗 ふつう / 3周</p>
+                </div>
+                <div class="w-full flex flex-col gap-2">
+                    <button id="btnPlayAgain" type="button" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition">
+                        🔁 もう一回あそぶ
+                    </button>
+                    <button id="btnBackToLobby" type="button" class="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm active:scale-95 transition">
+                        🏠 ロビーにもどる
+                    </button>
+                </div>
+            </div>
+            <div id="resultList" class="sm:col-span-3 space-y-1.5 max-h-[72dvh] overflow-y-auto allow-scroll no-scrollbar"></div>
+        </div>
+    </section>
+
+    <!-- ==================== メインロジック (ES Module + Firebase + Three.js) ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =============================================================
+        // 1. マスターデータ定義（カラー・スピードクラス・3コース）
+        // =============================================================
+        const CAR_COLORS = [
+            { id: 'red',    name: 'ビビッドレッド',   hex: '#ff2a5f' },
+            { id: 'cyan',   name: 'スカイシアン',     hex: '#00e5ff' },
+            { id: 'yellow', name: 'サンシャイン黄',   hex: '#ffd600' },
+            { id: 'lime',   name: 'ネオンライム',     hex: '#39ff14' },
+            { id: 'pink',   name: 'ポップピンク',     hex: '#ff2ec4' },
+            { id: 'orange', name: 'トロピカル橙',     hex: '#ff7b00' }
+        ];
+
+        const SPEED_CLASSES = [
+            { id: 'slow',   icon: '🐢', label: 'ゆっくり', mult: 0.72 },
+            { id: 'normal', icon: '🚗', label: 'ふつう',   mult: 1.00 },
+            { id: 'fast',   icon: '⚡', label: 'はやい',   mult: 1.28 },
+            { id: 'max',    icon: '🚀', label: 'マックス', mult: 1.55 }
+        ];
+
+        const CPU_LEVELS = [
+            { id: 'easy',    icon: '🐣', label: 'よわい',     mult: 0.70, boostChance: 0.10 },
+            { id: 'normal',  icon: '🏎️', label: 'ふつう',     mult: 0.90, boostChance: 0.28 },
+            { id: 'hard',    icon: '🔥', label: 'つよい',     mult: 1.05, boostChance: 0.45 },
+            { id: 'extreme', icon: '👑', label: 'さいきょう', mult: 1.18, boostChance: 0.65 }
+        ];
+
+        const GEAR_MULTIPLIERS = {
+            low: 0.72,
+            mid: 1.00,
+            high: 1.24
+        };
+
+        const TRACK_DEFS = [
+            {
+                id: 'sunshine',
+                name: 'サンシャイン',
+                desc: '青空と気球・観覧車の王道コース',
+                badgeGradient: 'from-sky-400 via-emerald-400 to-yellow-300',
+                skyColor: 0x38bdf8,
+                fogColor: 0x7dd3fc,
+                groundColor: 0x22c55e,
+                roadColor: 0x2b3347,
+                curbA: 0xff2a5f,
+                curbB: 0xffffff,
+                railColor: 0xf8fafc,
+                roadHalfWidth: 11.5,
+                points: [
+                    [0, 0, 0], [0, 0, -140], [55, 0, -230], [160, 0, -240],
+                    [235, 0, -165], [220, 0, -55], [150, 0, 15], [195, 0, 110],
+                    [130, 0, 195], [20, 0, 170], [-20, 0, 95]
+                ],
+                boosts: [0.09, 0.31, 0.56, 0.82],
+                oils: [0.22, 0.47, 0.71]
+            },
+            {
+                id: 'tropical',
+                name: 'トロピカル',
+                desc: 'エメラルドの海とヤシの木の南国コース',
+                badgeGradient: 'from-teal-300 via-cyan-400 to-amber-300',
+                skyColor: 0x06b6d4,
+                fogColor: 0x67e8f9,
+                groundColor: 0x0ea5e9,
+                roadColor: 0x334155,
+                curbA: 0xff7b00,
+                curbB: 0xfef08a,
+                railColor: 0xfef9c3,
+                roadHalfWidth: 11.0,
+                points: [
+                    [0, 0, 0], [0, 0, -135], [80, 0, -210], [185, 0, -180],
+                    [240, 0, -85], [165, 0, -10], [115, 0, 55], [185, 0, 140],
+                    [105, 0, 215], [5, 0, 185], [-45, 0, 95]
+                ],
+                boosts: [0.12, 0.37, 0.63, 0.87],
+                oils: [0.25, 0.52, 0.76]
+            },
+            {
+                id: 'neon',
+                name: 'ネオン祭り',
+                desc: '鮮やかな紫空とネオン提灯のお祭りコース',
+                badgeGradient: 'from-fuchsia-500 via-purple-500 to-cyan-400',
+                skyColor: 0x2e1065,
+                fogColor: 0x4c1d95,
+                groundColor: 0x1e1b4b,
+                roadColor: 0x1e293b,
+                curbA: 0xff2ec4,
+                curbB: 0x00e5ff,
+                railColor: 0x38bdf8,
+                roadHalfWidth: 10.8,
+                points: [
+                    [0, 0, 0], [0, 0, -130], [70, 0, -220], [175, 0, -220],
+                    [225, 0, -130], [150, 0, -50], [210, 0, 45], [170, 0, 155],
+                    [65, 0, 195], [-25, 0, 130], [-15, 0, 65]
+                ],
+                boosts: [0.08, 0.28, 0.50, 0.74, 0.91],
+                oils: [0.19, 0.41, 0.64, 0.83]
+            }
+        ];
+
+        const CPU_NAMES = ['ターボロボ', 'スピードAI', 'ニトロくん', 'ドリフト姫', 'サンダー号'];
+
+        // =============================================================
+        // 2. アプリ状態＆Firebase初期化
+        // =============================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'nitro-rush-3d-default';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let onlineReady = false;
+
+        const state = {
+            playerId: 'local_' + Math.random().toString(36).slice(2, 10),
+            playerName: 'レーサー',
+            colorHex: CAR_COLORS[0].hex,
+            mode: 'solo', // 'solo' | 'online'
+            roomCode: null,
+            isHost: true,
+            trackId: 'sunshine',
+            speedClass: 'normal',
+            laps: 3,
+            cpuCount: 3,
+            cpuLevel: 'normal',
+            gear: 'mid', // 'low' | 'mid' | 'high'
+            roomPlayers: {},
+            roomUnsub: null,
+            stateUnsubs: {},
+            remoteStates: {}
+        };
+
+        // =============================================================
+        // ★ Firebase 設定（GitHub Pages でオンライン対戦する場合）
+        // =============================================================
+        const CUSTOM_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyC7Y-PqQ-ESjdn3PQnKoSqZWpwqbjrnJpk",
+            authDomain: "sorakart-1011.firebaseapp.com",
+            projectId: "sorakart-1011",
+            storageBucket: "sorakart-1011.firebasestorage.app",
+            messagingSenderId: "205929347739",
+            appId: "1:205929347739:web:c18dc3509797bd40a7643e",
+            measurementId: "G-1ZKTR2MRYT"
+        };
+
+        async function initFirebase() {
+            const statusEl = document.getElementById('connectionStatus');
+            try {
+                const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+                    ? JSON.parse(__firebase_config)
+                    : CUSTOM_FIREBASE_CONFIG;
+                if (!firebaseConfig || !firebaseConfig.apiKey) {
+                    statusEl.textContent = 'オフラインモード（1人で練習がすぐ遊べます）';
+                    return;
+                }
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: Auth before any Firestore query
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                if (currentUser && currentUser.uid) {
+                    state.playerId = currentUser.uid;
+                    onlineReady = true;
+                    statusEl.textContent = '🌐 オンライン対戦 OK！友達と4桁コードで遊べます';
+                    statusEl.className = 'text-center text-[10px] sm:text-xs font-bold text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded-xl py-1.5 px-2';
+                }
+            } catch (err) {
+                console.warn('Firebase init fallback to offline:', err);
+                onlineReady = false;
+                statusEl.textContent = 'オフラインモード（1人で練習が遊べます）';
+            }
+        }
+
+        // Firestore Path Helpers (RULE 1 厳守)
+        function roomDocRef(code) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'nitro_rush_rooms', code);
+        }
+        function racerStateDocRef(code, pid) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'nitro_rush_states', `${code}_${pid}`);
+        }
+
+        // =============================================================
+        // 3. ユーティリティ（トースト・時間フォーマット・画面切替）
+        // =============================================================
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            const styles = {
+                info: 'bg-slate-900/95 border-cyan-400 text-cyan-200',
+                success: 'bg-emerald-950/95 border-emerald-400 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-400 text-rose-200'
+            };
+            el.className = `px-4 py-2 rounded-2xl border-2 text-xs sm:text-sm font-black shadow-2xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-8px)';
+                setTimeout(() => el.remove(), 300);
+            }, 2400);
+        }
+
+        function formatTime(ms) {
+            if (!isFinite(ms) || ms < 0) return '00:00.0';
+            const totalSec = ms / 1000;
+            const min = Math.floor(totalSec / 60);
+            const sec = Math.floor(totalSec % 60);
+            const tenth = Math.floor((ms % 1000) / 100);
+            return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${tenth}`;
+        }
+
+        function showScreen(name) {
+            ['screenTitle', 'screenLobby', 'screenRace', 'screenResult'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(name).classList.remove('hidden');
+        }
+
+        function copyTextFallback(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(`コード「${text}」をコピーしました！`, 'success');
+            } catch (_) {
+                showToast(`コードは「${text}」です`, 'info');
+            }
+            document.body.removeChild(ta);
+        }
+
+        // =============================================================
+        // 4. Web Audio API 効果音＆エンジン音エンジン
+        // =============================================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.unlocked = false;
+                this.engineOsc = null;
+                this.engineGain = null;
+            }
+            ensure() {
+                if (this.muted) return null;
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return null;
+                    this.ctx = new AC();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                return this.ctx;
+            }
+            unlock() {
+                if (this.muted) return;
+                const ctx = this.ensure();
+                if (!ctx || this.unlocked) return;
+                try {
+                    const buf = ctx.createBuffer(1, 1, 22050);
+                    const src = ctx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(ctx.destination);
+                    src.start(0);
+                    this.unlocked = true;
+                } catch (_) {}
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted) this.stopEngine();
+                return this.muted;
+            }
+            playTone(freq, dur, type = 'sine', vol = 0.14, freqEnd = null) {
+                const ctx = this.ensure();
+                if (!ctx) return;
+                try {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                    if (freqEnd !== null) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), ctx.currentTime + dur);
+                    }
+                    gain.gain.setValueAtTime(vol, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + dur);
+                } catch (_) {}
+            }
+            playClick() { this.playTone(620, 0.06, 'triangle', 0.12, 880); }
+            playCountdown(go) {
+                if (go) {
+                    this.playTone(880, 0.35, 'square', 0.15, 1174);
+                } else {
+                    this.playTone(440, 0.16, 'triangle', 0.15);
+                }
+            }
+            playBoost() { this.playTone(260, 0.32, 'sawtooth', 0.14, 920); }
+            playDashPad() { this.playTone(520, 0.22, 'triangle', 0.16, 1320); }
+            playOil() { this.playTone(260, 0.25, 'sawtooth', 0.13, 95); }
+            playWallHit() { this.playTone(135, 0.14, 'square', 0.16, 55); }
+            playGoal() {
+                const notes = [523, 659, 784, 1046];
+                notes.forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, 0.24, 'triangle', 0.15), i * 95);
+                });
+            }
+            startEngine() {
+                if (this.muted) return;
+                const ctx = this.ensure();
+                if (!ctx || this.engineOsc) return;
+                try {
+                    this.engineOsc = ctx.createOscillator();
+                    this.engineGain = ctx.createGain();
+                    this.engineOsc.type = 'sawtooth';
+                    this.engineOsc.frequency.value = 65;
+                    this.engineGain.gain.value = 0.028;
+                    const filter = ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 340;
+                    this.engineOsc.connect(filter);
+                    filter.connect(this.engineGain);
+                    this.engineGain.connect(ctx.destination);
+                    this.engineOsc.start();
+                } catch (_) {}
+            }
+            updateEngine(speedRatio, boosting) {
+                if (!this.engineOsc || !this.ctx || this.muted) return;
+                const targetFreq = 60 + speedRatio * 145 + (boosting ? 55 : 0);
+                this.engineOsc.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.06);
+                const targetVol = 0.025 + speedRatio * 0.032 + (boosting ? 0.02 : 0);
+                this.engineGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.06);
+            }
+            stopEngine() {
+                if (this.engineOsc) {
+                    try { this.engineOsc.stop(); } catch (_) {}
+                    try { this.engineOsc.disconnect(); } catch (_) {}
+                    this.engineOsc = null;
+                    this.engineGain = null;
+                }
+            }
+        }
+        const sound = new SoundEngine();
+
+        // =============================================================
+        // 5. ゴール紙吹雪エフェクト
+        // =============================================================
+        class ConfettiFX {
+            constructor() {
+                this.canvas = document.getElementById('confettiCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.particles = [];
+                this.active = false;
+            }
+            start() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                const colors = ['#ff2a5f', '#00e5ff', '#ffd600', '#39ff14', '#ff2ec4', '#ffffff'];
+                this.particles = [];
+                for (let i = 0; i < 110; i++) {
+                    this.particles.push({
+                        x: Math.random() * this.canvas.width,
+                        y: -Math.random() * this.canvas.height * 0.8,
+                        w: 6 + Math.random() * 8,
+                        h: 4 + Math.random() * 6,
+                        vx: (Math.random() - 0.5) * 3.5,
+                        vy: 2.5 + Math.random() * 4.2,
+                        rot: Math.random() * Math.PI * 2,
+                        vrot: (Math.random() - 0.5) * 0.25,
+                        color: colors[i % colors.length]
+                    });
+                }
+                this.active = true;
+            }
+            stop() {
+                this.active = false;
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+            }
+            update() {
+                if (!this.active) return;
+                const ctx = this.ctx;
+                ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                for (const p of this.particles) {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rot += p.vrot;
+                    if (p.y > this.canvas.height + 20) {
+                        p.y = -15;
+                        p.x = Math.random() * this.canvas.width;
+                    }
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.rot);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                }
+            }
+        }
+        const confetti = new ConfettiFX();
+
+        // =============================================================
+        // 6. 3Dレースエンジン（Three.js・運転席視点・ガードレール物理）
+        // =============================================================
+        class Race3DEngine {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.minimap = document.getElementById('minimapCanvas');
+                this.miniCtx = this.minimap.getContext('2d');
+
+                this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 650);
+
+                this.running = false;
+                this.phase = 'idle'; // 'countdown' | 'racing' | 'finished'
+                this.animId = null;
+                this.lastTime = 0;
+
+                this.trackDef = TRACK_DEFS[0];
+                this.curve = null;
+                this.trackLength = 1000;
+                this.samples = [];
+                this.minimapPoints = [];
+                this.animatedProps = [];
+                this.boostZones = [];
+                this.oilZones = [];
+
+                this.racers = [];
+                this.myRacer = null;
+                this.carMeshes = new Map();
+
+                this.input = { left: false, right: false, accel: false, brake: false, boost: false };
+                this.raceStartTime = 0;
+                this.countdownTimer = 0;
+                this.lastCountdownNum = 4;
+                this.cameraShake = 0;
+                this.wallHitCooldown = 0;
+                this.lastSyncTime = 0;
+                this.resultShown = false;
+            }
+
+            resize() {
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                this.camera.aspect = w / Math.max(1, h);
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(w, h);
+            }
+
+            // コース中心の座標・進行方向・右ベクトルを取得
+            getFrameAtS(s) {
+                let u = (s % this.trackLength) / this.trackLength;
+                if (u < 0) u += 1;
+                const pos = this.curve.getPointAt(u);
+                const tan = this.curve.getTangentAt(u).normalize();
+                const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+                return { pos, tan, right, u };
+            }
+
+            // 3Dシーン（コース・ガードレール・ギミック・テーマ別背景）を構築
+            buildTrackScene(trackDef) {
+                this.trackDef = trackDef;
+                while (this.scene.children.length > 0) {
+                    this.scene.remove(this.scene.children[0]);
+                }
+                this.carMeshes.clear();
+                this.animatedProps = [];
+                this.boostZones = [];
+                this.oilZones = [];
+
+                // 空・フォグ・ライティング
+                this.scene.background = new THREE.Color(trackDef.skyColor);
+                this.scene.fog = new THREE.Fog(trackDef.fogColor, 130, 520);
+
+                const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 0.95);
+                this.scene.add(hemi);
+                const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.9);
+                dirLight.position.set(120, 180, 90);
+                this.scene.add(dirLight);
+
+                // スプライン曲線生成
+                const pts = trackDef.points.map(p => new THREE.Vector3(p[0], 0, p[2]));
+                this.curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+                this.trackLength = this.curve.getLength();
+
+                // 地面（草原 / 海 / 夜景ベース）
+                const groundGeo = new THREE.PlaneGeometry(2400, 2400);
+                const groundMat = new THREE.MeshLambertMaterial({ color: trackDef.groundColor });
+                const ground = new THREE.Mesh(groundGeo, groundMat);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -0.35;
+                this.scene.add(ground);
+
+                // コースサンプリング
+                const SEG = 220;
+                const halfW = trackDef.roadHalfWidth;
+                this.samples = [];
+                for (let i = 0; i <= SEG; i++) {
+                    const u = (i % SEG) / SEG;
+                    const pos = this.curve.getPointAt(u);
+                    const tan = this.curve.getTangentAt(u).normalize();
+                    const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+                    this.samples.push({ pos, tan, right, u });
+                }
+
+                // ミニマップ用座標事前計算
+                let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+                for (let i = 0; i < SEG; i++) {
+                    const p = this.samples[i].pos;
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.z < minZ) minZ = p.z;
+                    if (p.z > maxZ) maxZ = p.z;
+                }
+                const span = Math.max(maxX - minX, maxZ - minZ, 1);
+                this.miniBounds = { minX, minZ, span, pad: 12, size: 112 };
+                this.minimapPoints = this.samples.map(s => this.worldToMini(s.pos.x, s.pos.z));
+
+                // 1. 路面メッシュ
+                this.addRibbonMesh(SEG, -halfW, halfW, 0.02, trackDef.roadColor);
+
+                // 2. トロピカルコース用：コース周りの白い砂浜ベース
+                if (trackDef.id === 'tropical') {
+                    this.addRibbonMesh(SEG, -halfW - 14, halfW + 14, -0.18, 0xfef3c7);
+                }
+
+                // 3. センター破線（白）
+                const dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                for (let i = 0; i < SEG; i += 2) {
+                    const a = this.samples[i];
+                    const b = this.samples[i + 1];
+                    const mid = new THREE.Vector3().addVectors(a.pos, b.pos).multiplyScalar(0.5);
+                    const len = a.pos.distanceTo(b.pos) * 0.65;
+                    const geo = new THREE.BoxGeometry(0.38, 0.05, len);
+                    const mesh = new THREE.Mesh(geo, dashMat);
+                    mesh.position.set(mid.x, 0.04, mid.z);
+                    mesh.rotation.y = Math.atan2(a.tan.x, a.tan.z);
+                    this.scene.add(mesh);
+                }
+
+                // 4. 両側の縁石（2色交互）
+                const curbW = 1.3;
+                const matCurbA = new THREE.MeshLambertMaterial({ color: trackDef.curbA });
+                const matCurbB = new THREE.MeshLambertMaterial({ color: trackDef.curbB });
+                for (let i = 0; i < SEG; i++) {
+                    const a = this.samples[i];
+                    const b = this.samples[i + 1];
+                    const mat = (i % 2 === 0) ? matCurbA : matCurbB;
+                    const segLen = a.pos.distanceTo(b.pos) + 0.15;
+                    const yaw = Math.atan2(a.tan.x, a.tan.z);
+                    [-1, 1].forEach(side => {
+                        const offsetDist = side * (halfW + curbW * 0.5);
+                        const mx = (a.pos.x + b.pos.x) * 0.5 + a.right.x * offsetDist;
+                        const mz = (a.pos.z + b.pos.z) * 0.5 + a.right.z * offsetDist;
+                        const curb = new THREE.Mesh(new THREE.BoxGeometry(curbW, 0.22, segLen), mat);
+                        curb.position.set(mx, 0.11, mz);
+                        curb.rotation.y = yaw;
+                        this.scene.add(curb);
+                    });
+                }
+
+                // 5. 両側の連続立体ガードレール（コース外にはみ出ない壁の視覚化）
+                const railOffset = halfW + curbW + 0.35;
+                this.addWallRibbon(SEG, -railOffset, 0.45, 1.35, trackDef.railColor);
+                this.addWallRibbon(SEG, railOffset, 0.45, 1.35, trackDef.railColor);
+                // ガードレール支柱＆ネオンアクセント
+                const postMat = new THREE.MeshLambertMaterial({ color: trackDef.id === 'neon' ? 0xff2ec4 : 0x64748b });
+                for (let i = 0; i < SEG; i += 3) {
+                    const s = this.samples[i];
+                    [-1, 1].forEach(side => {
+                        const px = s.pos.x + s.right.x * side * (railOffset + 0.25);
+                        const pz = s.pos.z + s.right.z * side * (railOffset + 0.25);
+                        const post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.5, 0.38), postMat);
+                        post.position.set(px, 0.75, pz);
+                        this.scene.add(post);
+                    });
+                }
+
+                // 6. スタート／フィニッシュゲート＆チェッカーライン
+                this.buildStartGate(trackDef);
+
+                // 7. ダッシュパネル（虹色）＆オイルスポット
+                this.buildTrackGimmicks(trackDef);
+
+                // 8. テーマ別の鮮やかな景色・ランドマーク
+                this.buildThemeScenery(trackDef);
+            }
+
+            addRibbonMesh(segCount, leftOff, rightOff, y, colorHex) {
+                const positions = [];
+                const indices = [];
+                for (let i = 0; i <= segCount; i++) {
+                    const s = this.samples[i];
+                    const lx = s.pos.x + s.right.x * leftOff;
+                    const lz = s.pos.z + s.right.z * leftOff;
+                    const rx = s.pos.x + s.right.x * rightOff;
+                    const rz = s.pos.z + s.right.z * rightOff;
+                    positions.push(lx, y, lz, rx, y, rz);
+                    if (i < segCount) {
+                        const base = i * 2;
+                        indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+                    }
+                }
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geo.setIndex(indices);
+                geo.computeVertexNormals();
+                const mat = new THREE.MeshLambertMaterial({ color: colorHex, side: THREE.DoubleSide });
+                this.scene.add(new THREE.Mesh(geo, mat));
+            }
+
+            addWallRibbon(segCount, offset, yBottom, yTop, colorHex) {
+                const positions = [];
+                const indices = [];
+                for (let i = 0; i <= segCount; i++) {
+                    const s = this.samples[i];
+                    const x = s.pos.x + s.right.x * offset;
+                    const z = s.pos.z + s.right.z * offset;
+                    positions.push(x, yBottom, z, x, yTop, z);
+                    if (i < segCount) {
+                        const base = i * 2;
+                        indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+                    }
+                }
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geo.setIndex(indices);
+                geo.computeVertexNormals();
+                const mat = new THREE.MeshLambertMaterial({ color: colorHex, side: THREE.DoubleSide });
+                this.scene.add(new THREE.Mesh(geo, mat));
+            }
+
+            buildStartGate(trackDef) {
+                const f = this.getFrameAtS(0);
+                const group = new THREE.Group();
+                group.position.copy(f.pos);
+                group.rotation.y = Math.atan2(f.tan.x, f.tan.z);
+
+                const span = trackDef.roadHalfWidth + 1.8;
+                const pillarMat = new THREE.MeshLambertMaterial({ color: trackDef.curbA });
+                const topMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
+
+                const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 9.5, 1.4), pillarMat);
+                pL.position.set(-span, 4.75, 0);
+                const pR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 9.5, 1.4), pillarMat);
+                pR.position.set(span, 4.75, 0);
+                const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 2.2, 2.2, 1.8), topMat);
+                beam.position.set(0, 9.2, 0);
+                group.add(pL, pR, beam);
+
+                // スタートチェッカーライン
+                const sqCount = 12;
+                const sqW = (trackDef.roadHalfWidth * 2) / sqCount;
+                for (let i = 0; i < sqCount; i++) {
+                    for (let r = 0; r < 2; r++) {
+                        const isWhite = (i + r) % 2 === 0;
+                        const sq = new THREE.Mesh(
+                            new THREE.PlaneGeometry(sqW, 1.6),
+                            new THREE.MeshBasicMaterial({ color: isWhite ? 0xffffff : 0x0f172a })
+                        );
+                        sq.rotation.x = -Math.PI / 2;
+                        sq.position.set(-trackDef.roadHalfWidth + sqW * (i + 0.5), 0.06, -0.8 + r * 1.6);
+                        group.add(sq);
+                    }
+                }
+                this.scene.add(group);
+            }
+
+            buildTrackGimmicks(trackDef) {
+                // 虹色ダッシュパネル
+                const rainbowColors = [0x00e5ff, 0x39ff14, 0xffd600, 0xff2ec4];
+                trackDef.boosts.forEach((u, idx) => {
+                    const s = u * this.trackLength;
+                    const offset = (idx % 2 === 0 ? -3.2 : 3.2);
+                    this.boostZones.push({ s, offset, radiusS: 5.5, radiusOff: 2.6 });
+
+                    const f = this.getFrameAtS(s);
+                    const grp = new THREE.Group();
+                    grp.position.set(f.pos.x + f.right.x * offset, 0.08, f.pos.z + f.right.z * offset);
+                    grp.rotation.y = Math.atan2(f.tan.x, f.tan.z);
+
+                    for (let k = 0; k < 4; k++) {
+                        const stripe = new THREE.Mesh(
+                            new THREE.BoxGeometry(3.8, 0.08, 1.5),
+                            new THREE.MeshBasicMaterial({ color: rainbowColors[k] })
+                        );
+                        stripe.position.set(0, 0, -2.5 + k * 1.7);
+                        grp.add(stripe);
+                    }
+                    this.scene.add(grp);
+                });
+
+                // オイルスポット
+                trackDef.oils.forEach((u, idx) => {
+                    const s = u * this.trackLength;
+                    const offset = (idx % 2 === 0 ? 3.5 : -3.5);
+                    this.oilZones.push({ s, offset, radiusS: 4.0, radiusOff: 2.3 });
+
+                    const f = this.getFrameAtS(s);
+                    const oil = new THREE.Mesh(
+                        new THREE.CylinderGeometry(2.2, 2.3, 0.08, 16),
+                        new THREE.MeshPhongMaterial({ color: 0x111827, shininess: 120, specular: 0x7c3aed })
+                    );
+                    oil.position.set(f.pos.x + f.right.x * offset, 0.05, f.pos.z + f.right.z * offset);
+                    this.scene.add(oil);
+                });
+            }
+
+            buildThemeScenery(trackDef) {
+                const halfW = trackDef.roadHalfWidth;
+
+                // カラフルなゲート（コース途中に4箇所）
+                const gateColors = trackDef.id === 'neon'
+                    ? [0x00e5ff, 0xff2ec4, 0xffd600, 0x39ff14]
+                    : [0xff2a5f, 0x00e5ff, 0xffd600, 0xff7b00];
+                [0.2, 0.45, 0.68, 0.86].forEach((u, idx) => {
+                    const f = this.getFrameAtS(u * this.trackLength);
+                    const grp = new THREE.Group();
+                    grp.position.copy(f.pos);
+                    grp.rotation.y = Math.atan2(f.tan.x, f.tan.z);
+                    const c = gateColors[idx % gateColors.length];
+                    const mat = new THREE.MeshBasicMaterial({ color: c });
+                    const span = halfW + 2.2;
+                    const pL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 8.5, 0.9), mat);
+                    pL.position.set(-span, 4.25, 0);
+                    const pR = new THREE.Mesh(new THREE.BoxGeometry(0.9, 8.5, 0.9), mat);
+                    pR.position.set(span, 4.25, 0);
+                    const top = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 1.4, 1.1, 0.9), mat);
+                    top.position.set(0, 8.2, 0);
+                    grp.add(pL, pR, top);
+                    this.scene.add(grp);
+                });
+
+                if (trackDef.id === 'sunshine') {
+                    // 太陽
+                    const sun = new THREE.Mesh(
+                        new THREE.SphereGeometry(18, 16, 16),
+                        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                    );
+                    sun.position.set(220, 140, -280);
+                    this.scene.add(sun);
+
+                    // 白い雲
+                    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                    for (let i = 0; i < 16; i++) {
+                        const cloud = new THREE.Group();
+                        for (let b = 0; b < 3; b++) {
+                            const puff = new THREE.Mesh(new THREE.SphereGeometry(7 + b * 2, 10, 10), cloudMat);
+                            puff.position.set((b - 1) * 8, (b === 1 ? 2.5 : 0), 0);
+                            cloud.add(puff);
+                        }
+                        const ang = (i / 16) * Math.PI * 2;
+                        cloud.position.set(100 + Math.cos(ang) * 260, 70 + (i % 3) * 16, -30 + Math.sin(ang) * 260);
+                        this.scene.add(cloud);
+                    }
+
+                    // ふわふわ浮かぶカラフル気球
+                    const bColors = [0xff2a5f, 0xffd600, 0x00e5ff, 0xff2ec4, 0xff7b00];
+                    for (let i = 0; i < 7; i++) {
+                        const balloon = new THREE.Group();
+                        const dome = new THREE.Mesh(
+                            new THREE.SphereGeometry(7.5, 14, 14),
+                            new THREE.MeshLambertMaterial({ color: bColors[i % bColors.length] })
+                        );
+                        dome.scale.y = 1.2;
+                        const basket = new THREE.Mesh(
+                            new THREE.BoxGeometry(2.6, 2.2, 2.6),
+                            new THREE.MeshLambertMaterial({ color: 0x92400e })
+                        );
+                        basket.position.y = -11;
+                        balloon.add(dome, basket);
+                        const ang = (i / 7) * Math.PI * 2;
+                        const baseY = 34 + (i % 3) * 12;
+                        balloon.position.set(105 + Math.cos(ang) * 165, baseY, -25 + Math.sin(ang) * 165);
+                        this.scene.add(balloon);
+                        this.animatedProps.push({ type: 'bob', obj: balloon, baseY, phase: i * 1.1 });
+                    }
+
+                    // 回転する巨大観覧車
+                    const wheelGroup = new THREE.Group();
+                    wheelGroup.position.set(105, 36, -60);
+                    const rim = new THREE.Mesh(
+                        new THREE.TorusGeometry(26, 1.1, 10, 28),
+                        new THREE.MeshBasicMaterial({ color: 0xff2ec4 })
+                    );
+                    wheelGroup.add(rim);
+                    for (let g = 0; g < 10; g++) {
+                        const a = (g / 10) * Math.PI * 2;
+                        const gondola = new THREE.Mesh(
+                            new THREE.BoxGeometry(4.2, 4.2, 4.2),
+                            new THREE.MeshBasicMaterial({ color: bColors[g % bColors.length] })
+                        );
+                        gondola.position.set(Math.cos(a) * 26, Math.sin(a) * 26, 0);
+                        wheelGroup.add(gondola);
+                    }
+                    this.scene.add(wheelGroup);
+                    this.animatedProps.push({ type: 'spinZ', obj: wheelGroup, speed: 0.35 });
+
+                    // コース沿いの明るい木々
+                    this.scatterRoadsideTrees(0x16a34a, false);
+                } else if (trackDef.id === 'tropical') {
+                    // 南国の太陽＆雲
+                    const sun = new THREE.Mesh(
+                        new THREE.SphereGeometry(20, 16, 16),
+                        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+                    );
+                    sun.position.set(-180, 120, -260);
+                    this.scene.add(sun);
+
+                    // ヤシの木をコース両側に配置
+                    this.scatterRoadsideTrees(0x22c55e, true);
+                } else {
+                    // ネオン祭り：星々＋光る提灯柱
+                    const starGeo = new THREE.BufferGeometry();
+                    const starPos = [];
+                    for (let i = 0; i < 180; i++) {
+                        starPos.push((Math.random() - 0.5) * 900, 60 + Math.random() * 180, (Math.random() - 0.5) * 900);
+                    }
+                    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+                    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2 }));
+                    this.scene.add(stars);
+
+                    // 提灯風ランタン柱をコース沿いに配置
+                    const lanternColors = [0xff2ec4, 0x00e5ff, 0xffd600, 0xff5722];
+                    for (let i = 0; i < this.samples.length; i += 8) {
+                        const s = this.samples[i];
+                        [-1, 1].forEach((side, idx) => {
+                            const dist = halfW + 5.5;
+                            const x = s.pos.x + s.right.x * side * dist;
+                            const z = s.pos.z + s.right.z * side * dist;
+                            const pole = new THREE.Mesh(
+                                new THREE.CylinderGeometry(0.25, 0.3, 8, 6),
+                                new THREE.MeshLambertMaterial({ color: 0x334155 })
+                            );
+                            pole.position.set(x, 4, z);
+                            const lantern = new THREE.Mesh(
+                                new THREE.SphereGeometry(1.4, 10, 10),
+                                new THREE.MeshBasicMaterial({ color: lanternColors[(i + idx) % lanternColors.length] })
+                            );
+                            lantern.scale.y = 1.3;
+                            lantern.position.set(x, 8.2, z);
+                            this.scene.add(pole, lantern);
+                            this.animatedProps.push({ type: 'bob', obj: lantern, baseY: 8.2, phase: i * 0.4 + idx });
+                        });
+                    }
+                }
+            }
+
+            scatterRoadsideTrees(leafColor, isPalm) {
+                const halfW = this.trackDef.roadHalfWidth;
+                const trunkMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+                const leafMat = new THREE.MeshLambertMaterial({ color: leafColor });
+                for (let i = 0; i < this.samples.length; i += 9) {
+                    const s = this.samples[i];
+                    const side = (i % 18 === 0) ? 1 : -1;
+                    const dist = halfW + 9 + (i % 3) * 4;
+                    const x = s.pos.x + s.right.x * side * dist;
+                    const z = s.pos.z + s.right.z * side * dist;
+                    const tree = new THREE.Group();
+                    tree.position.set(x, 0, z);
+                    if (isPalm) {
+                        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 9, 6), trunkMat);
+                        trunk.position.y = 4.5;
+                        trunk.rotation.z = side * 0.14;
+                        tree.add(trunk);
+                        for (let l = 0; l < 5; l++) {
+                            const a = (l / 5) * Math.PI * 2;
+                            const leaf = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 1.4), leafMat);
+                            leaf.position.set(Math.cos(a) * 2.4 - side * 0.6, 9.0, Math.sin(a) * 2.4);
+                            leaf.rotation.y = -a;
+                            leaf.rotation.z = -0.25;
+                            tree.add(leaf);
+                        }
+                    } else {
+                        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 4, 6), trunkMat);
+                        trunk.position.y = 2;
+                        const top = new THREE.Mesh(new THREE.ConeGeometry(3.4, 7.5, 7), leafMat);
+                        top.position.y = 6.5;
+                        tree.add(trunk, top);
+                    }
+                    this.scene.add(tree);
+                }
+            }
+
+            // 立体ライバル車メッシュ（頭上に名前＆順位Sprite付き）
+            createRacerMesh(racer) {
+                const grp = new THREE.Group();
+                const bodyColor = new THREE.Color(racer.color);
+
+                // ボディ下部
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.1, 0.75, 4.3),
+                    new THREE.MeshPhongMaterial({ color: bodyColor, shininess: 90 })
+                );
+                body.position.y = 0.65;
+                grp.add(body);
+
+                // キャビン
+                const cabin = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.65, 0.62, 2.0),
+                    new THREE.MeshPhongMaterial({ color: 0x0f172a, shininess: 120 })
+                );
+                cabin.position.set(0, 1.25, -0.15);
+                grp.add(cabin);
+
+                // リアウイング
+                const wing = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.2, 0.18, 0.55),
+                    new THREE.MeshLambertMaterial({ color: bodyColor })
+                );
+                wing.position.set(0, 1.38, -1.9);
+                grp.add(wing);
+
+                // テールランプ（2灯）
+                const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+                [-0.65, 0.65].forEach(tx => {
+                    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.12), tailMat);
+                    lamp.position.set(tx, 0.72, -2.18);
+                    grp.add(lamp);
+                });
+
+                // タイヤ4輪
+                const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+                const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 10);
+                wheelGeo.rotateZ(Math.PI / 2);
+                [[-1.1, 1.35], [1.1, 1.35], [-1.1, -1.35], [1.1, -1.35]].forEach(([wx, wz]) => {
+                    const w = new THREE.Mesh(wheelGeo, wheelMat);
+                    w.position.set(wx, 0.42, wz);
+                    grp.add(w);
+                });
+
+                // ブースト炎
+                const flame = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.45, 1.8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0xffd600 })
+                );
+                flame.rotation.x = -Math.PI / 2;
+                flame.position.set(0, 0.55, -2.9);
+                flame.visible = false;
+                grp.add(flame);
+
+                // 名前＆順位ラベル（Canvas Sprite）
+                const labelCanvas = document.createElement('canvas');
+                labelCanvas.width = 256;
+                labelCanvas.height = 64;
+                const labelTex = new THREE.CanvasTexture(labelCanvas);
+                const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex, transparent: true }));
+                sprite.scale.set(5.2, 1.3, 1);
+                sprite.position.set(0, 2.75, 0);
+                grp.add(sprite);
+
+                this.scene.add(grp);
+                const obj = { grp, flame, labelCanvas, labelTex, lastRank: -1 };
+                this.updateRacerLabel(obj, racer.name, 1, racer.color);
+                return obj;
+            }
+
+            updateRacerLabel(meshObj, name, rank, colorHex) {
+                if (meshObj.lastRank === rank) return;
+                meshObj.lastRank = rank;
+                const ctx = meshObj.labelCanvas.getContext('2d');
+                ctx.clearRect(0, 0, 256, 64);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.beginPath();
+                ctx.roundRect(6, 8, 244, 48, 18);
+                ctx.fill();
+                ctx.strokeStyle = colorHex;
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.fillStyle = '#fde047';
+                ctx.font = '900 24px Orbitron, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`#${rank}`, 20, 33);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '800 22px sans-serif';
+                ctx.fillText(name.slice(0, 8), 76, 33);
+                meshObj.labelTex.needsUpdate = true;
+            }
+
+            // レース開始
+            startRace(racersList, trackId, laps, speedClassId, cpuLevelId = 'normal') {
+                const trackDef = TRACK_DEFS.find(t => t.id === trackId) || TRACK_DEFS[0];
+                this.speedClass = SPEED_CLASSES.find(s => s.id === speedClassId) || SPEED_CLASSES[1];
+                this.cpuLevel = CPU_LEVELS.find(c => c.id === cpuLevelId) || CPU_LEVELS[1];
+                this.totalLaps = laps;
+                this.buildTrackScene(trackDef);
+
+                this.racers = racersList.map((r, idx) => {
+                    const row = Math.floor(idx / 2);
+                    const col = (idx % 2 === 0) ? -3.2 : 3.2;
+                    const initS = this.trackLength - 10 - row * 9;
+                    const f = this.getFrameAtS(initS);
+                    const initX = f.pos.x + f.right.x * col;
+                    const initZ = f.pos.z + f.right.z * col;
+                    const initHeading = Math.atan2(f.tan.x, f.tan.z);
+                    return {
+                        id: r.id,
+                        name: r.name,
+                        color: r.color,
+                        isCpu: !!r.isCpu,
+                        isLocal: r.id === state.playerId,
+                        s: initS,
+                        prevS: initS,
+                        totalDist: -10 - row * 9,
+                        offset: col,
+                        x: initX,
+                        z: initZ,
+                        heading: initHeading,
+                        latVel: 0,
+                        speed: 0,
+                        steer: 0,
+                        nitro: 30,
+                        boostTimer: 0,
+                        oilTimer: 0,
+                        lap: 1,
+                        finished: false,
+                        finishTime: 0,
+                        rank: idx + 1,
+                        aiTargetOffset: col,
+                        aiSkill: this.cpuLevel.mult * (0.96 + (idx % 4) * 0.025),
+                        aiBoostChance: this.cpuLevel.boostChance
+                    };
+                });
+
+                this.myRacer = this.racers.find(r => r.isLocal) || this.racers[0];
+
+                // ライバルの3Dメッシュを作成（自車は運転席視点なので非表示）
+                this.racers.forEach(r => {
+                    if (!r.isLocal) {
+                        this.carMeshes.set(r.id, this.createRacerMesh(r));
+                    }
+                });
+
+                // ステアリングホイールのアクセント色を自分のマシンカラーに連動
+                document.getElementById('wheelAccentTop').setAttribute('stroke', this.myRacer.color);
+                document.getElementById('wheelAccentCenter').setAttribute('fill', this.myRacer.color);
+                document.getElementById('hudTotalRacers').textContent = `/${this.racers.length}位`;
+
+                this.phase = 'countdown';
+                this.countdownTimer = 3.0;
+                this.lastCountdownNum = 3;
+                this.resultShown = false;
+                this.cameraShake = 0;
+                this.running = true;
+                this.lastTime = performance.now();
+
+                confetti.stop();
+                sound.startEngine();
+                this.resize();
+                this.showCountdownBanner(3);
+                sound.playCountdown(false);
+
+                if (this.animId) cancelAnimationFrame(this.animId);
+                this.loop(this.lastTime);
+            }
+
+            stopRace() {
+                this.running = false;
+                this.phase = 'idle';
+                if (this.animId) {
+                    cancelAnimationFrame(this.animId);
+                    this.animId = null;
+                }
+                if (this.bannerTimeout) {
+                    clearTimeout(this.bannerTimeout);
+                    this.bannerTimeout = null;
+                }
+                sound.stopEngine();
+                confetti.stop();
+                document.getElementById('centerBanner').classList.add('hidden');
+                document.getElementById('countdownLights').classList.add('hidden');
+                document.getElementById('speedLinesOverlay').style.opacity = '0';
+            }
+
+            updateCountdownLights(step) {
+                const lightsWrap = document.getElementById('countdownLights');
+                const lights = lightsWrap.querySelectorAll('.cd-light');
+                lightsWrap.classList.remove('hidden');
+                const litCount = step === 'go' ? 3 : (4 - step); // 3->1灯, 2->2灯, 1->3灯
+                lights.forEach((el, idx) => {
+                    el.className = 'cd-light w-5 h-5 sm:w-7 sm:h-7 rounded-full border-2 transition-all duration-150';
+                    if (step === 'go') {
+                        el.classList.add('bg-emerald-400', 'border-emerald-200', 'shadow-[0_0_18px_#34d399]');
+                    } else if (idx < litCount) {
+                        el.classList.add('bg-rose-500', 'border-rose-200', 'shadow-[0_0_16px_#f43f5e]');
+                    } else {
+                        el.classList.add('bg-slate-700', 'border-slate-500');
+                    }
+                });
+            }
+
+            showCountdownBanner(step) {
+                const text = step === 'go' ? 'GO!!' : String(step);
+                const color = step === 'go' ? '#34d399' : '#fde047';
+                this.updateCountdownLights(step);
+                this.showBanner(text, color, step === 'go' ? 900 : 0, true);
+            }
+
+            showBanner(text, color = '#fde047', autoHideMs = 0, keepLights = false) {
+                const wrap = document.getElementById('centerBanner');
+                const el = document.getElementById('centerBannerText');
+                if (!keepLights) {
+                    document.getElementById('countdownLights').classList.add('hidden');
+                }
+                if (this.bannerTimeout) {
+                    clearTimeout(this.bannerTimeout);
+                    this.bannerTimeout = null;
+                }
+                el.textContent = text;
+                el.style.color = color;
+                el.classList.remove('countdown-pop');
+                void el.offsetWidth;
+                el.classList.add('countdown-pop');
+                wrap.classList.remove('hidden');
+                if (autoHideMs > 0) {
+                    this.bannerTimeout = setTimeout(() => {
+                        wrap.classList.add('hidden');
+                        document.getElementById('countdownLights').classList.add('hidden');
+                    }, autoHideMs);
+                }
+            }
+
+            loop(now) {
+                if (!this.running) return;
+                this.animId = requestAnimationFrame(t => this.loop(t));
+                const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+                this.lastTime = now;
+
+                this.update(dt, now);
+                this.render3D(dt);
+                this.drawMinimap();
+                this.updateHUD(now);
+                confetti.update();
+            }
+
+            update(dt, now) {
+                // 背景アニメーション（気球・観覧車・提灯）
+                const sec = now * 0.001;
+                for (const p of this.animatedProps) {
+                    if (p.type === 'bob') {
+                        p.obj.position.y = p.baseY + Math.sin(sec * 1.4 + p.phase) * 2.4;
+                    } else if (p.type === 'spinZ') {
+                        p.obj.rotation.z += p.speed * dt;
+                    }
+                }
+
+                // カウントダウン処理
+                if (this.phase === 'countdown') {
+                    this.countdownTimer -= dt;
+                    const num = Math.ceil(this.countdownTimer);
+                    if (num !== this.lastCountdownNum && num >= 1 && num <= 3) {
+                        this.lastCountdownNum = num;
+                        this.showCountdownBanner(num);
+                        sound.playCountdown(false);
+                    }
+                    if (this.countdownTimer <= 0) {
+                        this.phase = 'racing';
+                        this.raceStartTime = now;
+                        this.showCountdownBanner('go');
+                        sound.playCountdown(true);
+                    }
+                    return;
+                }
+
+                if (this.wallHitCooldown > 0) this.wallHitCooldown -= dt;
+                if (this.cameraShake > 0) this.cameraShake = Math.max(0, this.cameraShake - dt * 2.5);
+
+                // 各レーサーの物理更新
+                for (const r of this.racers) {
+                    if (r.isLocal) {
+                        this.updateLocalPhysics(r, dt, now);
+                    } else if (r.isCpu && (state.mode === 'solo' || state.isHost)) {
+                        this.updateCpuPhysics(r, dt, now);
+                    } else {
+                        this.applyRemoteState(r, dt);
+                    }
+                }
+
+                // 順位ソート＆更新
+                const sorted = [...this.racers].sort((a, b) => {
+                    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+                    if (a.finished) return -1;
+                    if (b.finished) return 1;
+                    return b.totalDist - a.totalDist;
+                });
+                sorted.forEach((r, i) => { r.rank = i + 1; });
+
+                // オンライン状態送信（約10Hz）
+                if (state.mode === 'online' && onlineReady && now - this.lastSyncTime > 95) {
+                    this.lastSyncTime = now;
+                    this.syncLocalToFirestore();
+                }
+
+                // 自分がゴールしたらリザルト画面へ
+                if (this.myRacer.finished && !this.resultShown) {
+                    this.resultShown = true;
+                    confetti.start();
+                    sound.playGoal();
+                    this.showBanner('FINISH!!', '#fde047', 1600);
+                    setTimeout(() => {
+                        if (this.running) this.openResultScreen();
+                    }, 1700);
+                }
+            }
+
+            findNearestTrackPoint(x, z) {
+                const segCount = this.samples.length - 1;
+                let bestIdx = 0;
+                let bestDistSq = Infinity;
+                for (let i = 0; i < segCount; i++) {
+                    const p = this.samples[i].pos;
+                    const dx = x - p.x;
+                    const dz = z - p.z;
+                    const d2 = dx * dx + dz * dz;
+                    if (d2 < bestDistSq) {
+                        bestDistSq = d2;
+                        bestIdx = i;
+                    }
+                }
+
+                let bestProj = null;
+                let minSegDistSq = Infinity;
+                const candidates = [(bestIdx - 1 + segCount) % segCount, bestIdx];
+                for (const k of candidates) {
+                    const a = this.samples[k].pos;
+                    const b = this.samples[k + 1].pos;
+                    const abx = b.x - a.x;
+                    const abz = b.z - a.z;
+                    const lenSq = abx * abx + abz * abz || 1;
+                    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / lenSq));
+                    const px = a.x + abx * t;
+                    const pz = a.z + abz * t;
+                    const dx = x - px;
+                    const dz = z - pz;
+                    const d2 = dx * dx + dz * dz;
+                    if (d2 < minSegDistSq) {
+                        minSegDistSq = d2;
+                        const len = Math.sqrt(lenSq);
+                        const tx = abx / len;
+                        const tz = abz / len;
+                        const rx = -tz;
+                        const rz = tx;
+                        const s = ((k + t) / segCount) * this.trackLength;
+                        const offset = dx * rx + dz * rz;
+                        bestProj = { px, pz, tx, tz, rx, rz, s, offset };
+                    }
+                }
+                return bestProj;
+            }
+
+            updateLocalPhysics(r, dt, now) {
+                const gearMult = GEAR_MULTIPLIERS[state.gear] || 1.0;
+                const baseMaxSpeed = 62 * this.speedClass.mult * gearMult;
+                const maxReverseSpeed = -24;
+
+                // ハンドル入力
+                const steerInput = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+                r.steer += (steerInput - r.steer) * Math.min(1, dt * 11);
+
+                // ブースト発動
+                if (this.input.boost && r.nitro >= 50 && r.boostTimer <= 0 && !r.finished) {
+                    r.nitro = Math.max(0, r.nitro - 50);
+                    r.boostTimer = 1.65;
+                    sound.playBoost();
+                }
+                if (r.boostTimer > 0) r.boostTimer -= dt;
+                if (r.oilTimer > 0) r.oilTimer -= dt;
+
+                // 加減速（完全手動操作：アクセルで前進、ブレーキで減速＆バック）
+                const wantAccel = !r.finished && this.input.accel;
+                const wantBrake = !r.finished && this.input.brake;
+
+                let targetMax = baseMaxSpeed;
+                if (r.boostTimer > 0) targetMax *= 1.38;
+                if (r.oilTimer > 0) targetMax *= 0.56;
+                if (r.finished) targetMax = baseMaxSpeed * 0.45;
+
+                if (wantAccel) {
+                    const accelRate = (r.speed < 0 ? 80 : (r.boostTimer > 0 ? 75 : 38)) * this.speedClass.mult;
+                    r.speed += accelRate * dt;
+                } else if (wantBrake) {
+                    const brakeRate = r.speed > 0 ? 74 : 32;
+                    r.speed -= brakeRate * dt;
+                } else {
+                    if (r.speed > 0) {
+                        r.speed = Math.max(0, r.speed - 20 * dt);
+                    } else if (r.speed < 0) {
+                        r.speed = Math.min(0, r.speed + 24 * dt);
+                    }
+                }
+
+                if (r.speed > targetMax) {
+                    r.speed += (targetMax - r.speed) * Math.min(1, dt * 4.5);
+                }
+                r.speed = Math.max(maxReverseSpeed, r.speed);
+
+                // 自由操舵：自分のハンドル操作だけで車の向きを変える
+                if (Math.abs(r.speed) > 0.6) {
+                    const turnBase = 1.85 * (0.85 + 0.15 * this.speedClass.mult);
+                    const speedRatio = Math.min(1, 0.42 + Math.abs(r.speed) / Math.max(1, baseMaxSpeed * 0.65));
+                    const dirSign = r.speed >= 0 ? 1 : -1;
+                    r.heading -= r.steer * turnBase * speedRatio * dirSign * dt;
+                }
+                if (r.oilTimer > 0 && Math.abs(r.speed) > 4) {
+                    r.heading += Math.sin(now * 0.022) * 0.9 * dt;
+                }
+
+                // ニトロ自動チャージ（走行＋コーナリングで速く溜まる）
+                if (!r.finished && r.speed > 10) {
+                    const charge = (6.5 + Math.abs(r.steer) * 8.5) * dt;
+                    r.nitro = Math.min(100, r.nitro + charge);
+                }
+
+                // ワールド座標での移動
+                const vx = Math.sin(r.heading) * r.speed;
+                const vz = Math.cos(r.heading) * r.speed;
+                r.x += vx * dt;
+                r.z += vz * dt;
+
+                // コース上の最近傍点とガードレール衝突判定
+                const proj = this.findNearestTrackPoint(r.x, r.z);
+                r.s = proj.s;
+                r.offset = proj.offset;
+
+                const maxOff = this.trackDef.roadHalfWidth - 1.35;
+                if (Math.abs(r.offset) > maxOff) {
+                    const sign = Math.sign(r.offset);
+                    r.offset = sign * maxOff;
+                    r.x = proj.px + proj.rx * r.offset;
+                    r.z = proj.pz + proj.rz * r.offset;
+
+                    // 壁に向かう速度成分に応じて減速・ヒット演出（向きは勝手に変えない）
+                    const dirX = Math.sin(r.heading);
+                    const dirZ = Math.cos(r.heading);
+                    const wallDot = (dirX * proj.rx + dirZ * proj.rz) * sign * Math.sign(r.speed || 1);
+                    if (wallDot > 0) {
+                        r.speed *= Math.max(0.35, 1 - wallDot * 0.55);
+                        if (this.wallHitCooldown <= 0 && Math.abs(r.speed) > 6) {
+                            this.wallHitCooldown = 0.25;
+                            this.cameraShake = 0.42;
+                            sound.playWallHit();
+                        }
+                    }
+                }
+
+                // 前進距離＆周回判定（ラップ境界またぎ対応）
+                let ds = r.s - r.prevS;
+                if (ds < -this.trackLength * 0.5) ds += this.trackLength;
+                else if (ds > this.trackLength * 0.5) ds -= this.trackLength;
+                r.totalDist += ds;
+                r.prevS = r.s;
+
+                const calcLap = Math.floor(Math.max(0, r.totalDist) / this.trackLength) + 1;
+                if (!r.finished) {
+                    if (calcLap > this.totalLaps) {
+                        r.finished = true;
+                        r.finishTime = now - this.raceStartTime;
+                        r.lap = this.totalLaps;
+                    } else {
+                        r.lap = calcLap;
+                    }
+                }
+
+                // コースギミック当たり判定（ダッシュパネル＆オイル）
+                this.checkGimmicks(r, true);
+
+                // エンジン音更新
+                sound.updateEngine(Math.min(1.2, Math.abs(r.speed) / Math.max(1, baseMaxSpeed)), r.boostTimer > 0);
+            }
+
+            updateCpuPhysics(r, dt, now) {
+                const baseMaxSpeed = 60 * this.speedClass.mult * r.aiSkill;
+                if (r.boostTimer > 0) r.boostTimer -= dt;
+                if (r.oilTimer > 0) r.oilTimer -= dt;
+
+                // AIの横ライン取り（たまにレーン変更、オイル回避）
+                if (Math.random() < dt * 0.6) {
+                    r.aiTargetOffset = (Math.random() - 0.5) * (this.trackDef.roadHalfWidth * 1.3);
+                }
+                const diff = r.aiTargetOffset - r.offset;
+                r.steer = Math.max(-1, Math.min(1, diff * 0.35));
+                r.offset += r.steer * 14 * dt;
+
+                const maxOff = this.trackDef.roadHalfWidth - 1.5;
+                r.offset = Math.max(-maxOff, Math.min(maxOff, r.offset));
+
+                // CPUレベルに応じたブースト発動
+                if (!r.finished && r.nitro >= 70 && Math.random() < dt * (r.aiBoostChance || 0.28)) {
+                    r.nitro -= 50;
+                    r.boostTimer = 1.4;
+                }
+                r.nitro = Math.min(100, r.nitro + 8 * dt);
+
+                let targetSpeed = baseMaxSpeed;
+                if (r.boostTimer > 0) targetSpeed *= 1.3;
+                if (r.oilTimer > 0) targetSpeed *= 0.6;
+                if (r.finished) targetSpeed = baseMaxSpeed * 0.35;
+
+                r.speed += (targetSpeed - r.speed) * Math.min(1, dt * 3.0);
+                const ds = r.speed * dt;
+                r.s = (r.s + ds) % this.trackLength;
+                r.totalDist += ds;
+
+                const calcLap = Math.floor(Math.max(0, r.totalDist) / this.trackLength) + 1;
+                if (!r.finished) {
+                    if (calcLap > this.totalLaps) {
+                        r.finished = true;
+                        r.finishTime = now - this.raceStartTime;
+                        r.lap = this.totalLaps;
+                    } else {
+                        r.lap = calcLap;
+                    }
+                }
+                this.checkGimmicks(r, false);
+            }
+
+            applyRemoteState(r, dt) {
+                const remote = state.remoteStates[r.id];
+                if (!remote) return;
+                r.totalDist += (remote.totalDist - r.totalDist) * Math.min(1, dt * 10);
+                r.s = ((r.totalDist % this.trackLength) + this.trackLength) % this.trackLength;
+                r.offset += (remote.offset - r.offset) * Math.min(1, dt * 10);
+                r.speed = remote.speed || 0;
+                r.boostTimer = remote.boosting ? 0.2 : 0;
+                r.lap = remote.lap || 1;
+                if (remote.finished && !r.finished) {
+                    r.finished = true;
+                    r.finishTime = remote.finishTime || 0;
+                }
+            }
+
+            checkGimmicks(r, isLocal) {
+                // ダッシュパネル判定
+                for (const b of this.boostZones) {
+                    let ds = Math.abs(r.s - b.s);
+                    if (ds > this.trackLength * 0.5) ds = this.trackLength - ds;
+                    if (ds < b.radiusS && Math.abs(r.offset - b.offset) < b.radiusOff) {
+                        if (r.boostTimer < 0.9) {
+                            r.boostTimer = 1.25;
+                            r.nitro = Math.min(100, r.nitro + 22);
+                            if (isLocal) sound.playDashPad();
+                        }
+                    }
+                }
+                // オイル判定
+                for (const o of this.oilZones) {
+                    let ds = Math.abs(r.s - o.s);
+                    if (ds > this.trackLength * 0.5) ds = this.trackLength - ds;
+                    if (ds < o.radiusS && Math.abs(r.offset - o.offset) < o.radiusOff) {
+                        if (r.oilTimer <= 0) {
+                            r.oilTimer = 1.1;
+                            if (isLocal) {
+                                this.cameraShake = 0.35;
+                                sound.playOil();
+                            }
+                        }
+                    }
+                }
+            }
+
+            render3D(dt) {
+                // 1. 運転席視点カメラ配置（完全に自車の位置・向きに連動）
+                const me = this.myRacer;
+                const shakeX = (Math.random() - 0.5) * this.cameraShake * 0.7;
+                const shakeY = (Math.random() - 0.5) * this.cameraShake * 0.5;
+                const shakeZ = (Math.random() - 0.5) * this.cameraShake * 0.7;
+
+                this.camera.position.set(me.x + shakeX, 1.48 + shakeY, me.z + shakeZ);
+
+                const lookX = me.x + Math.sin(me.heading) * 20;
+                const lookZ = me.z + Math.cos(me.heading) * 20;
+                this.camera.lookAt(lookX, 1.25, lookZ);
+                this.camera.rotation.z += -me.steer * 0.045;
+
+                // ブースト時のFOV拡大演出
+                const targetFov = me.boostTimer > 0 ? 84 : 68;
+                this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
+                this.camera.updateProjectionMatrix();
+
+                // スピードライン表示
+                document.getElementById('speedLinesOverlay').style.opacity = me.boostTimer > 0 ? '0.85' : '0';
+
+                // 2. ライバル3D車の位置＆向き＆ラベル更新
+                for (const r of this.racers) {
+                    if (r.isLocal) continue;
+                    const meshObj = this.carMeshes.get(r.id);
+                    if (!meshObj) continue;
+                    const rf = this.getFrameAtS(r.s);
+                    meshObj.grp.position.set(
+                        rf.pos.x + rf.right.x * r.offset,
+                        0.05,
+                        rf.pos.z + rf.right.z * r.offset
+                    );
+                    meshObj.grp.rotation.y = Math.atan2(rf.tan.x, rf.tan.z);
+                    meshObj.flame.visible = r.boostTimer > 0;
+                    this.updateRacerLabel(meshObj, r.name, r.rank, r.color);
+                }
+
+                this.renderer.render(this.scene, this.camera);
+            }
+
+            worldToMini(x, z) {
+                const b = this.miniBounds;
+                const usable = b.size - b.pad * 2;
+                return {
+                    x: b.pad + ((x - b.minX) / b.span) * usable,
+                    y: b.pad + ((z - b.minZ) / b.span) * usable
+                };
+            }
+
+            drawMinimap() {
+                const ctx = this.miniCtx;
+                ctx.clearRect(0, 0, 112, 112);
+
+                // コース線
+                ctx.beginPath();
+                this.minimapPoints.forEach((p, idx) => {
+                    if (idx === 0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
+                });
+                ctx.closePath();
+                ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+                ctx.lineWidth = 6;
+                ctx.stroke();
+
+                // 各レーサーのドット
+                for (const r of this.racers) {
+                    const f = this.getFrameAtS(r.s);
+                    const mp = this.worldToMini(f.pos.x + f.right.x * r.offset, f.pos.z + f.right.z * r.offset);
+                    ctx.beginPath();
+                    ctx.arc(mp.x, mp.y, r.isLocal ? 4.8 : 3.4, 0, Math.PI * 2);
+                    ctx.fillStyle = r.color;
+                    ctx.fill();
+                    if (r.isLocal) {
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            updateHUD(now) {
+                const me = this.myRacer;
+                if (!me) return;
+                document.getElementById('hudRank').textContent = String(me.rank);
+                document.getElementById('hudLap').textContent = `${Math.min(me.lap, this.totalLaps)}/${this.totalLaps}`;
+                const elapsed = this.phase === 'racing' ? (me.finished ? me.finishTime : now - this.raceStartTime) : 0;
+                document.getElementById('hudTime').textContent = formatTime(elapsed);
+
+                const kmh = Math.round(Math.abs(me.speed) * 3.4);
+                document.getElementById('hudSpeed').textContent = me.speed < -1 ? `R${kmh}` : String(kmh);
+
+                const pct = Math.floor(me.nitro);
+                document.getElementById('hudNitroPct').textContent = `${pct}%`;
+                document.getElementById('hudNitroBar').style.width = `${pct}%`;
+
+                const boostBtn = document.getElementById('btnBoost');
+                if (pct >= 50) boostBtn.classList.remove('not-ready');
+                else boostBtn.classList.add('not-ready');
+
+                // ステアリングホイール回転
+                const deg = me.steer * 52;
+                document.getElementById('steeringWheelSvg').style.transform = `rotate(${deg}deg)`;
+            }
+
+            async syncLocalToFirestore() {
+                if (!currentUser || !state.roomCode) return;
+                try {
+                    const me = this.myRacer;
+                    await setDoc(racerStateDocRef(state.roomCode, state.playerId), {
+                        totalDist: me.totalDist,
+                        offset: me.offset,
+                        speed: me.speed,
+                        boosting: me.boostTimer > 0,
+                        lap: me.lap,
+                        finished: me.finished,
+                        finishTime: me.finishTime,
+                        updatedAt: Date.now()
+                    });
+                    // ホストはCPUの位置も同期
+                    if (state.isHost) {
+                        for (const r of this.racers) {
+                            if (r.isCpu) {
+                                setDoc(racerStateDocRef(state.roomCode, r.id), {
+                                    totalDist: r.totalDist,
+                                    offset: r.offset,
+                                    speed: r.speed,
+                                    boosting: r.boostTimer > 0,
+                                    lap: r.lap,
+                                    finished: r.finished,
+                                    finishTime: r.finishTime,
+                                    updatedAt: Date.now()
+                                }).catch(() => {});
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            openResultScreen() {
+                const sorted = [...this.racers].sort((a, b) => a.rank - b.rank);
+                const track = TRACK_DEFS.find(t => t.id === this.trackDef.id) || TRACK_DEFS[0];
+                document.getElementById('resultTrackInfo').textContent =
+                    `${track.name} / ${this.speedClass.icon} ${this.speedClass.label} / ${this.totalLaps}周`;
+
+                const listEl = document.getElementById('resultList');
+                listEl.innerHTML = '';
+                sorted.forEach((r, idx) => {
+                    const medals = ['🥇', '🥈', '🥉'];
+                    const badge = medals[idx] || `#${idx + 1}`;
+                    const timeStr = r.finished ? formatTime(r.finishTime) : '走行中...';
+                    const row = document.createElement('div');
+                    row.className = `flex items-center justify-between px-3 py-2 rounded-2xl border ${r.isLocal ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-800/80 border-slate-700'}`;
+                    row.innerHTML = `
+                        <div class="flex items-center gap-2.5">
+                            <span class="font-racing text-base sm:text-lg font-black w-7 text-center">${badge}</span>
+                            <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${r.color}"></span>
+                            <span class="font-black text-xs sm:text-sm text-white">${r.name}${r.isLocal ? ' (あなた)' : ''}</span>
+                        </div>
+                        <span class="font-racing text-xs sm:text-sm font-black text-yellow-300">${timeStr}</span>
+                    `;
+                    listEl.appendChild(row);
+                });
+
+                document.getElementById('screenResult').classList.remove('hidden');
+            }
+        }
+
+        const race3D = new Race3DEngine();
+
+        // =============================================================
+        // 7. ルーム管理・ロビー同期（オンライン＆ソロ共通）
+        // =============================================================
+        function cleanupRoomListeners() {
+            if (state.roomUnsub) {
+                state.roomUnsub();
+                state.roomUnsub = null;
+            }
+            Object.values(state.stateUnsubs).forEach(fn => { try { fn(); } catch (_) {} });
+            state.stateUnsubs = {};
+            state.remoteStates = {};
+        }
+
+        function getPlayerName() {
+            const val = document.getElementById('inputPlayerName').value.trim();
+            return val || 'レーサー';
+        }
+
+        async function createOnlineRoom() {
+            sound.unlock();
+            sound.playClick();
+            state.playerName = getPlayerName();
+
+            if (!onlineReady || !currentUser) {
+                showToast('オフラインのため1人練習ロビーを開きます', 'info');
+                openSoloLobby();
+                return;
+            }
+
+            const code = String(Math.floor(1000 + Math.random() * 9000));
+            state.mode = 'online';
+            state.roomCode = code;
+            state.isHost = true;
+            state.trackId = 'sunshine';
+            state.speedClass = 'normal';
+            state.laps = 3;
+            state.cpuCount = 2;
+            state.cpuLevel = 'normal';
+
+            const roomData = {
+                code,
+                hostId: state.playerId,
+                status: 'lobby',
+                trackId: state.trackId,
+                speedClass: state.speedClass,
+                laps: state.laps,
+                cpuCount: state.cpuCount,
+                cpuLevel: state.cpuLevel,
+                raceNonce: 0,
+                players: {
+                    [state.playerId]: {
+                        id: state.playerId,
+                        name: state.playerName,
+                        color: state.colorHex,
+                        joinedAt: Date.now()
+                    }
+                },
+                createdAt: Date.now()
+            };
+
+            try {
+                await setDoc(roomDocRef(code), roomData);
+                subscribeToRoom(code);
+                showScreen('screenLobby');
+                showToast(`ルーム ${code} を作成しました！`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('ルーム作成に失敗しました。1人練習に切り替えます', 'error');
+                openSoloLobby();
+            }
+        }
+
+        async function joinOnlineRoom(code) {
+            sound.unlock();
+            sound.playClick();
+            state.playerName = getPlayerName();
+
+            if (!onlineReady || !currentUser) {
+                showToast('現在オフラインです。1人で練習をご利用ください', 'error');
+                return;
+            }
+            if (!/^\d{4}$/.test(code)) {
+                showToast('4桁の数字を入力してください', 'error');
+                return;
+            }
+
+            try {
+                const snap = await getDoc(roomDocRef(code));
+                if (!snap.exists()) {
+                    showToast(`ルーム ${code} が見つかりません`, 'error');
+                    return;
+                }
+                const data = snap.data();
+                const humanCount = Object.keys(data.players || {}).length;
+                if (humanCount >= 6 && !data.players[state.playerId]) {
+                    showToast('このルームは満員（6人）です', 'error');
+                    return;
+                }
+
+                await updateDoc(roomDocRef(code), {
+                    [`players.${state.playerId}`]: {
+                        id: state.playerId,
+                        name: state.playerName,
+                        color: state.colorHex,
+                        joinedAt: Date.now()
+                    }
+                });
+
+                state.mode = 'online';
+                state.roomCode = code;
+                state.isHost = (data.hostId === state.playerId);
+                document.getElementById('joinModal').classList.add('hidden');
+                subscribeToRoom(code);
+                showScreen('screenLobby');
+                showToast(`ルーム ${code} に参加しました！`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('参加に失敗しました。コードを確認してください', 'error');
+            }
+        }
+
+        function openSoloLobby() {
+            cleanupRoomListeners();
+            state.mode = 'solo';
+            state.roomCode = 'SOLO';
+            state.isHost = true;
+            state.playerName = getPlayerName();
+            state.cpuCount = 3;
+            state.roomPlayers = {
+                [state.playerId]: {
+                    id: state.playerId,
+                    name: state.playerName,
+                    color: state.colorHex
+                }
+            };
+            renderLobbyUI();
+            showScreen('screenLobby');
+        }
+
+        let lastHandledRaceNonce = -1;
+        function subscribeToRoom(code) {
+            cleanupRoomListeners();
+            lastHandledRaceNonce = -1;
+
+            state.roomUnsub = onSnapshot(roomDocRef(code), (snap) => {
+                if (!snap.exists()) {
+                    showToast('ルームが解散されました', 'info');
+                    leaveLobby();
+                    return;
+                }
+                const data = snap.data();
+                state.isHost = (data.hostId === state.playerId);
+                state.trackId = data.trackId || 'sunshine';
+                state.speedClass = data.speedClass || 'normal';
+                state.laps = data.laps || 3;
+                state.cpuCount = data.cpuCount ?? 2;
+                state.cpuLevel = data.cpuLevel || 'normal';
+                state.roomPlayers = data.players || {};
+
+                renderLobbyUI();
+
+                // レース開始同期
+                if (data.status === 'racing' && data.raceNonce !== lastHandledRaceNonce) {
+                    lastHandledRaceNonce = data.raceNonce;
+                    launchRaceFromLobby();
+                } else if (data.status === 'lobby' && race3D.running) {
+                    race3D.stopRace();
+                    showScreen('screenLobby');
+                }
+            }, (err) => {
+                console.error('Room snapshot error:', err);
+                showToast('通信エラーが発生しました', 'error');
+            });
+        }
+
+        async function updateRoomSettings(patch) {
+            Object.assign(state, patch);
+            renderLobbyUI();
+            if (state.mode === 'online' && onlineReady && currentUser && state.isHost && state.roomCode) {
+                try {
+                    await updateDoc(roomDocRef(state.roomCode), patch);
+                } catch (_) {}
+            }
+        }
+
+        function buildRacersList() {
+            const humans = Object.values(state.roomPlayers).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+            const list = humans.map(h => ({
+                id: h.id,
+                name: h.name,
+                color: h.color,
+                isCpu: false
+            }));
+            const maxCpus = Math.max(0, 6 - list.length);
+            const cpuTotal = Math.min(state.cpuCount, maxCpus);
+            for (let i = 0; i < cpuTotal; i++) {
+                list.push({
+                    id: `cpu_${i}`,
+                    name: CPU_NAMES[i % CPU_NAMES.length],
+                    color: CAR_COLORS[(i + 2) % CAR_COLORS.length].hex,
+                    isCpu: true
+                });
+            }
+            return list;
+        }
+
+        function subscribeRemoteRacers(racersList) {
+            Object.values(state.stateUnsubs).forEach(fn => { try { fn(); } catch (_) {} });
+            state.stateUnsubs = {};
+            state.remoteStates = {};
+
+            if (state.mode !== 'online' || !onlineReady || !currentUser || !state.roomCode) return;
+
+            racersList.forEach(r => {
+                if (r.id === state.playerId) return;
+                if (r.isCpu && state.isHost) return; // ホストは自分でCPUを演算
+                const unsub = onSnapshot(racerStateDocRef(state.roomCode, r.id), (snap) => {
+                    if (snap.exists()) {
+                        state.remoteStates[r.id] = snap.data();
+                    }
+                }, (err) => {
+                    console.warn('State listener error:', err);
+                });
+                state.stateUnsubs[r.id] = unsub;
+            });
+        }
+
+        function launchRaceFromLobby() {
+            const racersList = buildRacersList();
+            subscribeRemoteRacers(racersList);
+            showScreen('screenRace');
+            race3D.startRace(racersList, state.trackId, state.laps, state.speedClass, state.cpuLevel);
+        }
+
+        async function triggerStartRace() {
+            sound.unlock();
+            sound.playClick();
+            if (state.mode === 'solo') {
+                launchRaceFromLobby();
+            } else if (state.isHost && onlineReady && currentUser && state.roomCode) {
+                try {
+                    await updateDoc(roomDocRef(state.roomCode), {
+                        status: 'racing',
+                        raceNonce: Date.now()
+                    });
+                } catch (err) {
+                    console.error(err);
+                    showToast('開始に失敗しました', 'error');
+                }
+            }
+        }
+
+        function leaveLobby() {
+            race3D.stopRace();
+            cleanupRoomListeners();
+            state.roomCode = null;
+            showScreen('screenTitle');
+        }
+
+        // =============================================================
+        // 8. UI描画（カラーピッカー・ロビー・ギア切替）
+        // =============================================================
+        function renderColorPicker() {
+            const wrap = document.getElementById('colorPicker');
+            wrap.innerHTML = '';
+            CAR_COLORS.forEach(c => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const selected = c.hex === state.colorHex;
+                btn.className = `h-9 sm:h-10 rounded-xl border-2 transition active:scale-90 ${selected ? 'border-white scale-105 shadow-[0_0_12px_rgba(255,255,255,0.85)]' : 'border-white/20 opacity-80'}`;
+                btn.style.backgroundColor = c.hex;
+                btn.title = c.name;
+                btn.addEventListener('click', () => {
+                    sound.unlock();
+                    sound.playClick();
+                    state.colorHex = c.hex;
+                    document.getElementById('selectedColorName').textContent = c.name;
+                    renderColorPicker();
+                });
+                wrap.appendChild(btn);
+            });
+        }
+
+        function renderLobbyUI() {
+            document.getElementById('lobbyRoomCode').textContent = state.roomCode || 'SOLO';
+            document.getElementById('btnCopyRoomCode').classList.toggle('hidden', state.mode === 'solo');
+            document.getElementById('hostOnlyBadge').textContent = state.isHost ? 'あなたがホスト' : 'ホストが設定中';
+
+            // コース選択
+            const trackSel = document.getElementById('trackSelector');
+            trackSel.innerHTML = '';
+            TRACK_DEFS.forEach(t => {
+                const active = t.id === state.trackId;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = !state.isHost;
+                btn.className = `p-2 rounded-xl border-2 text-left transition flex flex-col gap-0.5 active:scale-95 ${active ? 'bg-slate-800 border-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.45)]' : 'bg-slate-950/60 border-slate-700 opacity-75'}`;
+                btn.innerHTML = `
+                    <div class="h-1.5 w-full rounded-full bg-gradient-to-r ${t.badgeGradient}"></div>
+                    <div class="text-[11px] sm:text-xs font-black text-white leading-tight">${t.name}</div>
+                    <div class="text-[9px] text-slate-300 leading-tight line-clamp-2">${t.desc}</div>
+                `;
+                btn.addEventListener('click', () => {
+                    if (!state.isHost) return;
+                    sound.playClick();
+                    updateRoomSettings({ trackId: t.id });
+                });
+                trackSel.appendChild(btn);
+            });
+
+            // スピードクラス選択
+            const speedSel = document.getElementById('speedClassSelector');
+            speedSel.innerHTML = '';
+            const curSpeed = SPEED_CLASSES.find(s => s.id === state.speedClass) || SPEED_CLASSES[1];
+            document.getElementById('lobbySpeedLabel').textContent = `${curSpeed.icon} ${curSpeed.label}`;
+            SPEED_CLASSES.forEach(sc => {
+                const active = sc.id === state.speedClass;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = !state.isHost;
+                btn.className = `py-1.5 px-1 rounded-xl border text-center transition active:scale-95 ${active ? 'bg-amber-400/25 border-yellow-300 text-yellow-200 font-black' : 'bg-slate-950/60 border-slate-700 text-slate-300 font-bold'}`;
+                btn.innerHTML = `<div class="text-sm leading-none">${sc.icon}</div><div class="text-[9px] sm:text-[10px] mt-0.5">${sc.label}</div>`;
+                btn.addEventListener('click', () => {
+                    if (!state.isHost) return;
+                    sound.playClick();
+                    updateRoomSettings({ speedClass: sc.id });
+                });
+                speedSel.appendChild(btn);
+            });
+
+            // CPUの強さ選択
+            const cpuSel = document.getElementById('cpuLevelSelector');
+            cpuSel.innerHTML = '';
+            const curCpu = CPU_LEVELS.find(c => c.id === state.cpuLevel) || CPU_LEVELS[1];
+            document.getElementById('lobbyCpuLevelLabel').textContent = `${curCpu.icon} ${curCpu.label}`;
+            CPU_LEVELS.forEach(cl => {
+                const active = cl.id === state.cpuLevel;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = !state.isHost;
+                btn.className = `py-1.5 px-1 rounded-xl border text-center transition active:scale-95 ${active ? 'bg-fuchsia-500/25 border-fuchsia-300 text-fuchsia-200 font-black' : 'bg-slate-950/60 border-slate-700 text-slate-300 font-bold'}`;
+                btn.innerHTML = `<div class="text-sm leading-none">${cl.icon}</div><div class="text-[9px] sm:text-[10px] mt-0.5">${cl.label}</div>`;
+                btn.addEventListener('click', () => {
+                    if (!state.isHost) return;
+                    sound.playClick();
+                    updateRoomSettings({ cpuLevel: cl.id });
+                });
+                cpuSel.appendChild(btn);
+            });
+
+            // 周回数
+            document.getElementById('lobbyLapCount').textContent = `${state.laps}周`;
+            document.getElementById('btnLapMinus').disabled = !state.isHost || state.laps <= 1;
+            document.getElementById('btnLapPlus').disabled = !state.isHost || state.laps >= 5;
+
+            // 参加レーサー一覧
+            const racers = buildRacersList();
+            document.getElementById('lobbyPlayerCount').textContent = String(racers.length);
+            document.getElementById('hostCpuControls').classList.toggle('hidden', !state.isHost);
+
+            const listEl = document.getElementById('lobbyPlayerList');
+            listEl.innerHTML = '';
+            racers.forEach(r => {
+                const card = document.createElement('div');
+                card.className = `px-2.5 py-1.5 rounded-xl border flex items-center gap-2 ${r.id === state.playerId ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-950/65 border-slate-700'}`;
+                card.innerHTML = `
+                    <span class="w-3 h-3 rounded-full shrink-0" style="background:${r.color}"></span>
+                    <span class="text-xs font-black text-white truncate">${r.name}</span>
+                    ${r.isCpu ? '<span class="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 font-black">CPU</span>' : ''}
+                `;
+                listEl.appendChild(card);
+            });
+
+            // 開始ボタン表示
+            document.getElementById('btnStartRace').classList.toggle('hidden', !state.isHost);
+            document.getElementById('waitingHostText').classList.toggle('hidden', state.isHost);
+        }
+
+        function setGear(gear) {
+            state.gear = gear;
+            ['Low', 'Mid', 'High'].forEach(g => {
+                const btn = document.getElementById(`btnGear${g}`);
+                btn.classList.remove('active-low', 'active-mid', 'active-high');
+            });
+            if (gear === 'low') document.getElementById('btnGearLow').classList.add('active-low');
+            if (gear === 'mid') document.getElementById('btnGearMid').classList.add('active-mid');
+            if (gear === 'high') document.getElementById('btnGearHigh').classList.add('active-high');
+        }
+
+        // =============================================================
+        // 9. フルスクリーン＆横向きロック・マルチタッチ・キーボード操作
+        // =============================================================
+        async function toggleFullscreenLandscape(forceEnter = false) {
+            sound.unlock();
+            sound.playClick();
+            const el = document.documentElement;
+            const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            try {
+                if (!isFs || forceEnter) {
+                    if (el.requestFullscreen) await el.requestFullscreen();
+                    else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+                    if (screen.orientation && screen.orientation.lock) {
+                        await screen.orientation.lock('landscape').catch(() => {});
+                    }
+                } else {
+                    if (document.exitFullscreen) await document.exitFullscreen();
+                    else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+                }
+            } catch (_) {
+                if (forceEnter) showToast('スマホを横に傾けて遊んでね！', 'info');
+            } finally {
+                setTimeout(() => race3D.resize(), 180);
+            }
+        }
+
+        function setupControls() {
+            // マルチタッチ：左右ハンドル（指スライド切替対応）
+            const steerPad = document.getElementById('steerPad');
+            const btnL = document.getElementById('btnSteerLeft');
+            const btnR = document.getElementById('btnSteerRight');
+
+            function updateSteerFromTouches(touchList) {
+                let left = false;
+                let right = false;
+                const rectL = btnL.getBoundingClientRect();
+                const rectR = btnR.getBoundingClientRect();
+                for (let i = 0; i < touchList.length; i++) {
+                    const t = touchList[i];
+                    if (t.clientX >= rectL.left - 12 && t.clientX <= rectL.right + 8 && t.clientY >= rectL.top - 16 && t.clientY <= rectL.bottom + 16) {
+                        left = true;
+                    }
+                    if (t.clientX >= rectR.left - 8 && t.clientX <= rectR.right + 12 && t.clientY >= rectR.top - 16 && t.clientY <= rectR.bottom + 16) {
+                        right = true;
+                    }
+                }
+                race3D.input.left = left;
+                race3D.input.right = right;
+                btnL.classList.toggle('pressed', left);
+                btnR.classList.toggle('pressed', right);
+            }
+
+            steerPad.addEventListener('touchstart', e => { e.preventDefault(); sound.unlock(); updateSteerFromTouches(e.touches); }, { passive: false });
+            steerPad.addEventListener('touchmove', e => { e.preventDefault(); updateSteerFromTouches(e.touches); }, { passive: false });
+            steerPad.addEventListener('touchend', e => { e.preventDefault(); updateSteerFromTouches(e.touches); }, { passive: false });
+            steerPad.addEventListener('touchcancel', e => { e.preventDefault(); updateSteerFromTouches(e.touches); }, { passive: false });
+
+            // マウス操作（PCテスト用）
+            const bindHold = (el, onDown, onUp) => {
+                el.addEventListener('mousedown', e => { e.preventDefault(); sound.unlock(); el.classList.add('pressed'); onDown(); });
+                window.addEventListener('mouseup', () => { el.classList.remove('pressed'); onUp(); });
+            };
+            bindHold(btnL, () => { race3D.input.left = true; }, () => { race3D.input.left = false; });
+            bindHold(btnR, () => { race3D.input.right = true; }, () => { race3D.input.right = false; });
+
+            // ブースト＆ブレーキ＆アクセル（タッチ＋マウス）
+            const btnBoost = document.getElementById('btnBoost');
+            const btnBrake = document.getElementById('btnBrake');
+            const btnAccel = document.getElementById('btnAccel');
+
+            const bindTouchHold = (el, onChange) => {
+                el.addEventListener('touchstart', e => { e.preventDefault(); sound.unlock(); el.classList.add('pressed'); onChange(true); }, { passive: false });
+                el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('pressed'); onChange(false); }, { passive: false });
+                el.addEventListener('touchcancel', e => { e.preventDefault(); el.classList.remove('pressed'); onChange(false); }, { passive: false });
+                el.addEventListener('mousedown', e => { e.preventDefault(); sound.unlock(); el.classList.add('pressed'); onChange(true); });
+                window.addEventListener('mouseup', () => { el.classList.remove('pressed'); onChange(false); });
+            };
+
+            bindTouchHold(btnBoost, (down) => { race3D.input.boost = down; });
+            bindTouchHold(btnBrake, (down) => { race3D.input.brake = down; });
+            bindTouchHold(btnAccel, (down) => { race3D.input.accel = down; });
+
+            // リアルタイム速度切替（LOW / MID / HIGH）
+            document.getElementById('btnGearLow').addEventListener('click', () => { sound.playClick(); setGear('low'); });
+            document.getElementById('btnGearMid').addEventListener('click', () => { sound.playClick(); setGear('mid'); });
+            document.getElementById('btnGearHigh').addEventListener('click', () => { sound.playClick(); setGear('high'); });
+
+            // PCキーボード操作
+            window.addEventListener('keydown', e => {
+                if (e.target.tagName === 'INPUT') return;
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') race3D.input.left = true;
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') race3D.input.right = true;
+                if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') race3D.input.accel = true;
+                if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') race3D.input.brake = true;
+                if (e.code === 'Space') { e.preventDefault(); race3D.input.boost = true; }
+                if (e.key === '1') setGear('low');
+                if (e.key === '2') setGear('mid');
+                if (e.key === '3') setGear('high');
+            });
+            window.addEventListener('keyup', e => {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') race3D.input.left = false;
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') race3D.input.right = false;
+                if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') race3D.input.accel = false;
+                if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') race3D.input.brake = false;
+                if (e.code === 'Space') race3D.input.boost = false;
+            });
+        }
+
+        function setupButtons() {
+            // 音声アンロック（最初のタップ）
+            const unlockOnce = () => sound.unlock();
+            window.addEventListener('touchstart', unlockOnce, { once: true, passive: true });
+            window.addEventListener('click', unlockOnce, { once: true, passive: true });
+
+            // 長押しメニュー無効化
+            window.addEventListener('contextmenu', e => {
+                if (e.target.tagName !== 'INPUT') e.preventDefault();
+            });
+
+            // フルスクリーンボタン
+            document.querySelectorAll('.btn-fs-toggle').forEach(btn => {
+                btn.addEventListener('click', () => toggleFullscreenLandscape(false));
+            });
+            document.getElementById('btnPortraitFullscreen').addEventListener('click', () => toggleFullscreenLandscape(true));
+
+            // ルール説明モーダル
+            const openRules = () => { sound.playClick(); document.getElementById('rulesModal').classList.remove('hidden'); };
+            const closeRules = () => { sound.playClick(); document.getElementById('rulesModal').classList.add('hidden'); };
+            document.getElementById('btnTitleRules').addEventListener('click', openRules);
+            document.getElementById('btnLobbyRules').addEventListener('click', openRules);
+            document.getElementById('btnRaceRules').addEventListener('click', openRules);
+            document.getElementById('btnCloseRulesTop').addEventListener('click', closeRules);
+            document.getElementById('btnCloseRulesBottom').addEventListener('click', closeRules);
+
+            // タイトル画面
+            document.getElementById('btnCreateRoom').addEventListener('click', createOnlineRoom);
+            document.getElementById('btnJoinRoom').addEventListener('click', () => {
+                sound.unlock();
+                sound.playClick();
+                document.getElementById('inputJoinCode').value = '';
+                document.getElementById('joinModal').classList.remove('hidden');
+            });
+            document.getElementById('btnCancelJoin').addEventListener('click', () => {
+                sound.playClick();
+                document.getElementById('joinModal').classList.add('hidden');
+            });
+            document.getElementById('btnConfirmJoin').addEventListener('click', () => {
+                const code = document.getElementById('inputJoinCode').value.trim();
+                joinOnlineRoom(code);
+            });
+            document.getElementById('btnSoloPractice').addEventListener('click', () => {
+                sound.unlock();
+                sound.playClick();
+                openSoloLobby();
+            });
+
+            // ロビー画面
+            document.getElementById('btnLeaveLobby').addEventListener('click', () => { sound.playClick(); leaveLobby(); });
+            document.getElementById('btnCopyRoomCode').addEventListener('click', () => {
+                sound.playClick();
+                if (state.roomCode) copyTextFallback(state.roomCode);
+            });
+            document.getElementById('btnLapMinus').addEventListener('click', () => {
+                if (!state.isHost || state.laps <= 1) return;
+                sound.playClick();
+                updateRoomSettings({ laps: state.laps - 1 });
+            });
+            document.getElementById('btnLapPlus').addEventListener('click', () => {
+                if (!state.isHost || state.laps >= 5) return;
+                sound.playClick();
+                updateRoomSettings({ laps: state.laps + 1 });
+            });
+            document.getElementById('btnAddCpu').addEventListener('click', () => {
+                if (!state.isHost) return;
+                const humans = Object.keys(state.roomPlayers).length;
+                if (humans + state.cpuCount >= 6) {
+                    showToast('レーサーは最大6台までです', 'info');
+                    return;
+                }
+                sound.playClick();
+                updateRoomSettings({ cpuCount: state.cpuCount + 1 });
+            });
+            document.getElementById('btnRemoveCpu').addEventListener('click', () => {
+                if (!state.isHost || state.cpuCount <= 0) return;
+                sound.playClick();
+                updateRoomSettings({ cpuCount: state.cpuCount - 1 });
+            });
+            document.getElementById('btnStartRace').addEventListener('click', triggerStartRace);
+
+            // レース中ボタン
+            document.getElementById('btnToggleMute').addEventListener('click', () => {
+                const muted = sound.toggleMute();
+                document.getElementById('btnToggleMute').textContent = muted ? '🔇' : '🔊';
+                if (!muted && race3D.running) sound.startEngine();
+            });
+            document.getElementById('btnQuitRace').addEventListener('click', async () => {
+                sound.playClick();
+                race3D.stopRace();
+                if (state.mode === 'online' && state.isHost && onlineReady && currentUser && state.roomCode) {
+                    updateDoc(roomDocRef(state.roomCode), { status: 'lobby' }).catch(() => {});
+                }
+                showScreen('screenLobby');
+            });
+
+            // リザルト画面
+            document.getElementById('btnPlayAgain').addEventListener('click', () => {
+                sound.playClick();
+                document.getElementById('screenResult').classList.add('hidden');
+                if (state.mode === 'solo' || state.isHost) {
+                    triggerStartRace();
+                } else {
+                    showToast('ホストが次のレースを開始するのを待っています', 'info');
+                }
+            });
+            document.getElementById('btnBackToLobby').addEventListener('click', async () => {
+                sound.playClick();
+                race3D.stopRace();
+                if (state.mode === 'online' && state.isHost && onlineReady && currentUser && state.roomCode) {
+                    updateDoc(roomDocRef(state.roomCode), { status: 'lobby' }).catch(() => {});
+                }
+                showScreen('screenLobby');
+            });
+        }
+
+        // 画面リサイズ・回転対応
+        window.addEventListener('resize', () => race3D.resize());
+        window.addEventListener('orientationchange', () => setTimeout(() => race3D.resize(), 220));
+
+        // 初期化起動
+        window.onload = async () => {
+            renderColorPicker();
+            setGear('mid');
+            setupControls();
+            setupButtons();
+            await initFirebase();
+        };
+    </script>
+</body>
+</html>
