@@ -658,7 +658,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { initializeFirestore, getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // =============================================================
         // 1. マスターデータ定義（カラー・スピードクラス・3コース）
@@ -813,7 +813,11 @@
                 }
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
-                db = getFirestore(app);
+                try {
+                    db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+                } catch (_) {
+                    db = getFirestore(app);
+                }
 
                 // RULE 3: Auth before any Firestore query
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -833,7 +837,9 @@
             } catch (err) {
                 console.warn('Firebase init fallback to offline:', err);
                 onlineReady = false;
-                statusEl.textContent = 'オフラインモード（1人で練習が遊べます）';
+                const code = (err && (err.code || err.message)) ? String(err.code || err.message) : 'unknown';
+                statusEl.textContent = `オフライン（Firebaseエラー: ${code}）`;
+                statusEl.className = 'text-center text-[10px] sm:text-xs font-bold text-rose-300 bg-rose-950/60 border border-rose-500/40 rounded-xl py-1.5 px-2';
             }
         }
 
@@ -2324,7 +2330,16 @@
             return val || 'レーサー';
         }
 
+        function withTimeout(promise, ms = 8000) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
+            ]);
+        }
+
+        let isCreatingRoom = false;
         async function createOnlineRoom() {
+            if (isCreatingRoom) return;
             sound.unlock();
             sound.playClick();
             state.playerName = getPlayerName();
@@ -2335,50 +2350,65 @@
                 return;
             }
 
-            const code = String(Math.floor(1000 + Math.random() * 9000));
-            state.mode = 'online';
-            state.roomCode = code;
-            state.isHost = true;
-            state.trackId = 'sunshine';
-            state.speedClass = 'normal';
-            state.laps = 3;
-            state.cpuCount = 2;
-            state.cpuLevel = 'normal';
-
-            const roomData = {
-                code,
-                hostId: state.playerId,
-                status: 'lobby',
-                trackId: state.trackId,
-                speedClass: state.speedClass,
-                laps: state.laps,
-                cpuCount: state.cpuCount,
-                cpuLevel: state.cpuLevel,
-                raceNonce: 0,
-                players: {
-                    [state.playerId]: {
-                        id: state.playerId,
-                        name: state.playerName,
-                        color: state.colorHex,
-                        joinedAt: Date.now()
-                    }
-                },
-                createdAt: Date.now()
-            };
+            isCreatingRoom = true;
+            const btn = document.getElementById('btnCreateRoom');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="text-lg sm:text-2xl mb-0.5">⏳</span><span>作成中...</span>';
 
             try {
-                await setDoc(roomDocRef(code), roomData);
+                cleanupRoomListeners();
+                const code = String(Math.floor(1000 + Math.random() * 9000));
+                state.mode = 'online';
+                state.roomCode = code;
+                state.isHost = true;
+                state.trackId = 'sunshine';
+                state.speedClass = 'normal';
+                state.laps = 3;
+                state.cpuCount = 2;
+                state.cpuLevel = 'normal';
+
+                const roomData = {
+                    code,
+                    hostId: state.playerId,
+                    status: 'lobby',
+                    trackId: state.trackId,
+                    speedClass: state.speedClass,
+                    laps: state.laps,
+                    cpuCount: state.cpuCount,
+                    cpuLevel: state.cpuLevel,
+                    raceNonce: 0,
+                    players: {
+                        [state.playerId]: {
+                            id: state.playerId,
+                            name: state.playerName,
+                            color: state.colorHex,
+                            joinedAt: Date.now()
+                        }
+                    },
+                    createdAt: Date.now()
+                };
+
+                await withTimeout(setDoc(roomDocRef(code), roomData), 8000);
                 subscribeToRoom(code);
                 showScreen('screenLobby');
                 showToast(`ルーム ${code} を作成しました！`, 'success');
             } catch (err) {
                 console.error(err);
-                showToast('ルーム作成に失敗しました。1人練習に切り替えます', 'error');
-                openSoloLobby();
+                const msg = err && err.message === 'timeout'
+                    ? '通信がタイムアウトしました。ネット接続を確認してください'
+                    : `ルーム作成に失敗しました (${err?.code || err?.message || 'error'})`;
+                showToast(msg, 'error');
+            } finally {
+                isCreatingRoom = false;
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
             }
         }
 
+        let isJoiningRoom = false;
         async function joinOnlineRoom(code) {
+            if (isJoiningRoom) return;
             sound.unlock();
             sound.playClick();
             state.playerName = getPlayerName();
@@ -2392,8 +2422,15 @@
                 return;
             }
 
+            isJoiningRoom = true;
+            const btn = document.getElementById('btnConfirmJoin');
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '接続中...';
+
             try {
-                const snap = await getDoc(roomDocRef(code));
+                cleanupRoomListeners();
+                const snap = await withTimeout(getDoc(roomDocRef(code)), 8000);
                 if (!snap.exists()) {
                     showToast(`ルーム ${code} が見つかりません`, 'error');
                     return;
@@ -2405,14 +2442,14 @@
                     return;
                 }
 
-                await updateDoc(roomDocRef(code), {
+                await withTimeout(updateDoc(roomDocRef(code), {
                     [`players.${state.playerId}`]: {
                         id: state.playerId,
                         name: state.playerName,
                         color: state.colorHex,
                         joinedAt: Date.now()
                     }
-                });
+                }), 8000);
 
                 state.mode = 'online';
                 state.roomCode = code;
@@ -2423,7 +2460,14 @@
                 showToast(`ルーム ${code} に参加しました！`, 'success');
             } catch (err) {
                 console.error(err);
-                showToast('参加に失敗しました。コードを確認してください', 'error');
+                const msg = err && err.message === 'timeout'
+                    ? '通信がタイムアウトしました。ネット接続を確認してください'
+                    : `参加に失敗しました (${err?.code || err?.message || 'error'})`;
+                showToast(msg, 'error');
+            } finally {
+                isJoiningRoom = false;
+                btn.disabled = false;
+                btn.textContent = origText;
             }
         }
 
